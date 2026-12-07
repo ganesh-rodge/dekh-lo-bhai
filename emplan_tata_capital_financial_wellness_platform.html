@@ -1,0 +1,3162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Emplan | Tata Capital Corporate Financial Wellness Platform</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'sans-serif']
+          },
+          colors: {
+            tata: {
+              navy: '#003B73',
+              deep: '#0A2540',
+              cobalt: '#1D63B8',
+              sky: '#EBF3FC',
+              teal: '#0F766E',
+              bg: '#F4F7FB'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F4F7FB;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    h1, h2, h3, h4, .font-display {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    /* Range slider styling */
+    input[type="range"] {
+      accent-color: #003B73;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+    }
+    .fade-in {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-tata-cobalt selection:text-white">
+
+  <!-- Root Application Container -->
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Toast Notification Container (Never used for OTP!) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Global Modal Container -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"></div>
+
+  <script>
+    /*************************************************************************
+     * EMPLAN — TATA CAPITAL CORPORATE FINANCIAL WELLNESS PLATFORM
+     * Pure HTML / CSS / Vanilla JS + Real-Time JSON Persistence (localStorage)
+     *************************************************************************/
+
+    const DB_KEY = 'emplan_tata_db_v1';
+    const SESSION_KEY = 'emplan_tata_session_v1';
+
+    // In-memory OTP store (Never persisted to DOM or localStorage)
+    const otpStore = {};
+
+    // Application Runtime State
+    const appState = {
+      view: 'landing', // 'landing' | 'login' | 'first-login' | 'forgot-password' | 'workspace'
+      activeTab: 'dashboard',
+      mobileSidebarOpen: false,
+      notifDrawerOpen: false,
+      pendingFirstLoginEmail: null,
+      forgotStep: 1,
+      forgotEmail: '',
+      // Employee Simulator ephemeral states
+      taxSimNpsPct: null,
+      taxSimIncrementPct: 10,
+      esopSelectedGrantId: null,
+      esopExerciseQty: 400,
+      esopExerciseFmv: 337.50,
+      esopFundingMode: 'cash', // 'cash' | 'sell_to_cover'
+      esopScenario: 'open_market', // 'open_market' | 'stress_test' | 'buyback'
+      esopHoldingMonths: 14,
+      esopExitPrice: 410.00,
+      goalContribPct: 15,
+      goalIncludeEsopBridge: false,
+      mfSelectedId: 'TMF08',
+      mfPlanType: 'Direct', // 'Direct' | 'Regular'
+      mfMode: 'SIP', // 'SIP' | 'Lumpsum'
+      mfAmount: 15000,
+      mfTenureYears: 10,
+      mfReturnAdjust: 0
+    };
+
+    /*************************************************************************
+     * 1. SEEDED JSON DATABASE (TATA CAPITAL LIMITED)
+     *************************************************************************/
+    function getSeedDatabase() {
+      return {
+        meta: {
+          organization: 'Tata Capital Limited',
+          tickerNSE: 'TATACAP',
+          tickerBSE: '544574',
+          referenceMarketPrice: 337.50,
+          taxYear: 'TY 2026–27',
+          pitTradingWindow: 'OPEN', // 'OPEN' | 'CLOSED'
+          mfAsOfDate: '2026-09-30',
+          taxRules: {
+            standardDeduction: 75000,
+            rebateLimit: 1200000,
+            maxRebate: 60000,
+            npsMaxEmployerPct: 14,
+            combinedRetiralCap: 750000,
+            cessRate: 0.04,
+            stcgRate: 0.20,
+            ltcgRate: 0.125,
+            ltcgExemption: 125000
+          }
+        },
+        users: [
+          {
+            id: 'EMP-TC-1001',
+            name: 'Aarav Sharma',
+            email: 'aarav.sharma@tatacapital.com',
+            password: 'Tata@123',
+            role: 'Employee',
+            isFirstLogin: true,
+            status: 'ACTIVE',
+            businessUnit: 'Tata Capital Limited',
+            department: 'Digital & Technology',
+            grade: 'M3 - Senior Manager',
+            residency: 'Resident Individual',
+            doj: '2022-06-15',
+            riskProfile: 'Moderate',
+            compensation: {
+              ctc: 2250000,
+              basic: 900000,
+              hra: 360000,
+              specialAllowance: 636000,
+              variableBonus: 200000,
+              employerEpf: 64000,
+              employerNps: 90000, // 10% of basic
+              employeeEpf: 64000,
+              professionalTax: 2400,
+              verifiedMonthlyPayslip: 148250,
+              lastVerifiedMonth: 'Nov 2026'
+            },
+            esopGrants: [
+              {
+                grantId: 'TCL-ESOP-2023-01',
+                grantDate: '2023-08-01',
+                totalOptions: 1200,
+                vestedOptions: 900,
+                exercisedOptions: 0,
+                exercisePrice: 150.00,
+                vestingSchedule: '25% Annual over 4 Years (TCL Employee Welfare Trust)',
+                nextVestDate: '2027-08-01',
+                expiryDate: '2031-08-01'
+              },
+              {
+                grantId: 'TCL-ESOP-2026-08',
+                grantDate: '2026-08-14',
+                totalOptions: 800,
+                vestedOptions: 200,
+                exercisedOptions: 0,
+                exercisePrice: 365.55,
+                vestingSchedule: '25% Annual over 4 Years (Listed Grant)',
+                nextVestDate: '2027-08-14',
+                expiryDate: '2034-08-14'
+              }
+            ],
+            goals: [
+              {
+                id: 'G-101',
+                type: 'Emergency Fund',
+                name: '6-Month Liquid Reserve',
+                targetAmount: 800000,
+                years: 2,
+                inflation: 5,
+                expectedReturn: 6.8,
+                priority: 'High',
+                recommendedCategory: 'Liquid / Ultra Short Duration'
+              },
+              {
+                id: 'G-102',
+                type: 'Home Down Payment',
+                name: 'Pune / Mumbai Residence Down Payment',
+                targetAmount: 3500000,
+                years: 5,
+                inflation: 6,
+                expectedReturn: 9.5,
+                priority: 'High',
+                recommendedCategory: 'Balanced Advantage / Multi Asset'
+              }
+            ]
+          },
+          {
+            id: 'EMP-TC-1002',
+            name: 'Priya Deshmukh',
+            email: 'priya.deshmukh@tatacapital.com',
+            password: 'Priya@2026',
+            role: 'Employee',
+            isFirstLogin: false,
+            status: 'ACTIVE',
+            businessUnit: 'Tata Capital Housing Finance',
+            department: 'Retail Credit & Risk',
+            grade: 'M4 - AVP',
+            residency: 'Resident Individual',
+            doj: '2021-04-10',
+            riskProfile: 'Aggressive',
+            compensation: {
+              ctc: 2800000,
+              basic: 1120000,
+              hra: 448000,
+              specialAllowance: 738400,
+              variableBonus: 300000,
+              employerEpf: 81600,
+              employerNps: 112000, // 10% of basic
+              employeeEpf: 81600,
+              professionalTax: 2400,
+              verifiedMonthlyPayslip: 176420,
+              lastVerifiedMonth: 'Nov 2026'
+            },
+            esopGrants: [
+              {
+                grantId: 'TCL-ESOP-2022-04',
+                grantDate: '2022-07-01',
+                totalOptions: 2000,
+                vestedOptions: 2000,
+                exercisedOptions: 0,
+                exercisePrice: 145.00,
+                vestingSchedule: '25% Annual over 4 Years (Fully Vested)',
+                nextVestDate: 'Fully Vested',
+                expiryDate: '2030-07-01'
+              },
+              {
+                grantId: 'TCL-ESOP-2026-08',
+                grantDate: '2026-08-14',
+                totalOptions: 1000,
+                vestedOptions: 250,
+                exercisedOptions: 0,
+                exercisePrice: 365.55,
+                vestingSchedule: '25% Annual over 4 Years (Listed Grant)',
+                nextVestDate: '2027-08-14',
+                expiryDate: '2034-08-14'
+              }
+            ],
+            goals: [
+              {
+                id: 'G-201',
+                type: 'Child / Higher Education',
+                name: 'Undergraduate Education Corpus',
+                targetAmount: 4500000,
+                years: 10,
+                inflation: 7,
+                expectedReturn: 11.5,
+                priority: 'High',
+                recommendedCategory: 'Large & Mid Cap / Flexi Cap'
+              },
+              {
+                id: 'G-202',
+                type: 'Retirement',
+                name: 'Financial Independence Corpus',
+                targetAmount: 25000000,
+                years: 18,
+                inflation: 6,
+                expectedReturn: 12.0,
+                priority: 'Medium',
+                recommendedCategory: 'Nifty 50 Index / Flexi Cap'
+              }
+            ]
+          },
+          {
+            id: 'HR-TC-2001',
+            name: 'Meera Nair',
+            email: 'hr@tatacapital.com',
+            password: 'Hr@2026',
+            role: 'HR',
+            isFirstLogin: false,
+            status: 'ACTIVE',
+            businessUnit: 'Tata Capital Limited',
+            department: 'Human Resources',
+            grade: 'VP - People & Wellness',
+            residency: 'Resident Individual',
+            doj: '2019-09-01'
+          },
+          {
+            id: 'CNB-TC-3001',
+            name: 'Rohan Kulkarni',
+            email: 'cnb@tatacapital.com',
+            password: 'Cnb@2026',
+            role: 'C&B',
+            isFirstLogin: false,
+            status: 'ACTIVE',
+            businessUnit: 'Tata Capital Limited',
+            department: 'Compensation & Benefits',
+            grade: 'AVP - Total Rewards',
+            residency: 'Resident Individual',
+            doj: '2020-02-15'
+          },
+          {
+            id: 'PAY-TC-4001',
+            name: 'Suresh Menon',
+            email: 'payroll@tatacapital.com',
+            password: 'Payroll@2026',
+            role: 'Payroll & Tax',
+            isFirstLogin: false,
+            status: 'ACTIVE',
+            businessUnit: 'Tata Capital Limited',
+            department: 'Payroll & Direct Tax',
+            grade: 'Senior Manager - Payroll',
+            residency: 'Resident Individual',
+            doj: '2018-11-12'
+          },
+          {
+            id: 'ADM-TC-9001',
+            name: 'Vikramaditya Rao',
+            email: 'admin@tatacapital.com',
+            password: 'Admin@2026',
+            role: 'Admin',
+            isFirstLogin: false,
+            status: 'ACTIVE',
+            businessUnit: 'Tata Capital Limited',
+            department: 'Enterprise IT Governance',
+            grade: 'System Administrator',
+            residency: 'Resident Individual',
+            doj: '2018-01-10'
+          }
+        ],
+        // Aggregate department wellness cohorts for HR k-anonymity (n >= 15) demonstration
+        departmentCohorts: [
+          { department: 'Digital & Technology', headcount: 42, activePlanners: 34, npsAdoptionPct: 68, avgSipRatioPct: 16.4, esopEligible: 28 },
+          { department: 'Retail Credit & Risk', headcount: 36, activePlanners: 29, npsAdoptionPct: 61, avgSipRatioPct: 14.8, esopEligible: 19 },
+          { department: 'Corporate Finance & Treasury', headcount: 18, activePlanners: 15, npsAdoptionPct: 78, avgSipRatioPct: 19.2, esopEligible: 14 },
+          { department: 'Wealth & Advisory Ops', headcount: 24, activePlanners: 20, npsAdoptionPct: 71, avgSipRatioPct: 17.5, esopEligible: 15 },
+          { department: 'Legal & Compliance', headcount: 9, activePlanners: 7, npsAdoptionPct: 77, avgSipRatioPct: 18.0, esopEligible: 6 },
+          { department: 'Executive Strategy', headcount: 6, activePlanners: 5, npsAdoptionPct: 83, avgSipRatioPct: 22.0, esopEligible: 6 }
+        ],
+        tataMutualFunds: [
+          { id: 'TMF01', name: 'Tata Liquid Fund', category: 'Liquid', horizon: '0-3 Years', risk: 'Low to Moderate', directER: 0.20, regularER: 0.32, minSip: 500, r1y: 7.2, r3y: 6.6, r5y: 5.5, r10y: 6.1, cap: 7.0 },
+          { id: 'TMF02', name: 'Tata Ultra Short Term Fund', category: 'Ultra Short Duration', horizon: '0-3 Years', risk: 'Moderate', directER: 0.31, regularER: 1.15, minSip: 500, r1y: 7.4, r3y: 6.9, r5y: 5.9, r10y: null, cap: 7.0 },
+          { id: 'TMF03', name: 'Tata Arbitrage Fund', category: 'Arbitrage', horizon: '0-3 Years', risk: 'Low', directER: 0.29, regularER: 1.07, minSip: 500, r1y: 7.6, r3y: 6.8, r5y: 5.8, r10y: null, cap: 7.0 },
+          { id: 'TMF04', name: 'Tata Balanced Advantage Fund', category: 'Balanced Advantage', horizon: '3-5 Years', risk: 'High', directER: 0.42, regularER: 1.68, minSip: 500, r1y: 14.2, r3y: 12.8, r5y: 13.4, r10y: null, cap: 9.5 },
+          { id: 'TMF05', name: 'Tata Multi Asset Opportunities Fund', category: 'Multi Asset Allocation', horizon: '3-5 Years', risk: 'Very High', directER: 0.48, regularER: 1.82, minSip: 500, r1y: 15.6, r3y: 14.1, r5y: 15.2, r10y: null, cap: 9.5 },
+          { id: 'TMF06', name: 'Tata Large & Mid Cap Fund', category: 'Large & Mid Cap', horizon: '5-10 Years', risk: 'Very High', directER: 0.62, regularER: 1.79, minSip: 500, r1y: 18.4, r3y: 16.5, r5y: 17.8, r10y: 14.6, cap: 12.0 },
+          { id: 'TMF07', name: 'Tata Equity P/E Fund (Value)', category: 'Value', horizon: '5-10 Years', risk: 'Very High', directER: 0.74, regularER: 1.81, minSip: 500, r1y: 19.1, r3y: 17.9, r5y: 18.5, r10y: 14.2, cap: 12.0 },
+          { id: 'TMF08', name: 'Tata Nifty 50 Index Fund', category: 'Index', horizon: '10+ Years', risk: 'Very High', directER: 0.20, regularER: 0.52, minSip: 500, r1y: 13.8, r3y: 13.2, r5y: 14.9, r10y: 13.1, cap: 12.0 },
+          { id: 'TMF09', name: 'Tata Flexi Cap Fund', category: 'Flexi Cap', horizon: '10+ Years', risk: 'Very High', directER: 0.68, regularER: 1.89, minSip: 500, r1y: 17.5, r3y: 15.4, r5y: 16.2, r10y: null, cap: 12.0 },
+          { id: 'TMF10', name: 'Tata Large Cap Fund', category: 'Large Cap', horizon: '10+ Years', risk: 'Very High', directER: 0.85, regularER: 1.94, minSip: 500, r1y: 15.1, r3y: 14.0, r5y: 15.3, r10y: 12.8, cap: 12.0 }
+        ],
+        pendingApprovals: [
+          {
+            id: 'APR-2026-01',
+            type: 'SALARY_REVISION',
+            employeeId: 'EMP-TC-1002',
+            employeeName: 'Priya Deshmukh',
+            submittedBy: 'Rohan Kulkarni (C&B)',
+            submittedAt: '2026-12-06 16:40 IST',
+            status: 'PENDING_PAYROLL_VALIDATION',
+            summary: 'Mid-Year Retention Increment (+8% CTC) & Corporate NPS bump to 12%',
+            before: { ctc: 2800000, basic: 1120000, employerNps: 112000 },
+            after: { ctc: 3024000, basic: 1209600, hra: 483840, specialAllowance: 774656, variableBonus: 324000, employerEpf: 86752, employerNps: 145152, employeeEpf: 86752, professionalTax: 2400 }
+          }
+        ],
+        tdsRecords: [
+          { id: 'TDS-2026-11', employeeId: 'EMP-TC-1002', employeeName: 'Priya Deshmukh', type: 'Corporate NPS Sec 124 (80CCD(2))', amount: 112000, status: 'VERIFIED', formRef: 'TY26-27 Payroll' },
+          { id: 'TDS-2026-12', employeeId: 'EMP-TC-1001', employeeName: 'Aarav Sharma', type: 'Corporate NPS Sec 124 (80CCD(2))', amount: 90000, status: 'VERIFIED', formRef: 'TY26-27 Payroll' }
+        ],
+        notifications: [
+          {
+            id: 'NTF-01',
+            title: 'TY 2026–27 New Tax Regime Engine Active',
+            message: 'Emplan is updated with ITA 2025 Section 202 slabs (₹12.75L tax-free salaried threshold with ₹75,000 Standard Deduction & Section 156 Rebate).',
+            sender: 'Vikramaditya Rao (Admin)',
+            targetRoles: ['Employee', 'HR', 'C&B', 'Payroll & Tax'],
+            timestamp: '2026-12-05 10:00 IST',
+            readBy: []
+          },
+          {
+            id: 'NTF-02',
+            title: 'TATACAP ESOP Trading Window Status: OPEN',
+            message: 'SEBI PIT trading window for Tata Capital Limited (NSE: TATACAP) is currently OPEN. Designated Persons must obtain pre-clearance above threshold.',
+            sender: 'Rohan Kulkarni (C&B)',
+            targetRoles: ['Employee', 'Payroll & Tax'],
+            timestamp: '2026-12-06 09:30 IST',
+            readBy: []
+          },
+          {
+            id: 'NTF-03',
+            title: 'Pending C&B Validation Batch #APR-2026-01',
+            message: '1 salary revision submitted by C&B requires Payroll & Tax checker validation before employee publication.',
+            sender: 'System Workflow',
+            targetRoles: ['Payroll & Tax'],
+            timestamp: '2026-12-06 16:41 IST',
+            readBy: []
+          }
+        ],
+        tickets: [
+          {
+            id: 'TKT-501',
+            employeeId: 'EMP-TC-1002',
+            employeeName: 'Priya Deshmukh',
+            category: 'C&B',
+            subject: 'Clarification on Aug 2026 ESOP Grant Strike Price',
+            message: 'Could you confirm if the ₹365.55 exercise price on TCL-ESOP-2026-08 follows NSE closing price on grant date?',
+            status: 'OPEN',
+            createdAt: '2026-12-05 14:20 IST',
+            reply: ''
+          },
+          {
+            id: 'TKT-502',
+            employeeId: 'EMP-TC-1001',
+            employeeName: 'Aarav Sharma',
+            category: 'Payroll & Tax',
+            subject: 'Nov 2026 Payslip vs Emplan Take-Home Variance',
+            message: 'My Nov payslip shows ₹1,48,250 net pay. Please confirm Corporate NPS TDS adjustment.',
+            status: 'RESOLVED',
+            createdAt: '2026-12-02 11:05 IST',
+            reply: 'Verified. Corporate NPS (10% Basic) is excluded from taxable salary under Sec 124 of ITA 2025.'
+          }
+        ],
+        auditLogs: [
+          { id: 'AUD-1001', timestamp: '2026-12-05 09:00 IST', actor: 'Vikramaditya Rao', role: 'Admin', action: 'SYSTEM_INIT', details: 'Initialized TY 2026–27 Tax Rules & Tata MF Catalog (as of 2026-09-30)' },
+          { id: 'AUD-1002', timestamp: '2026-12-06 16:40 IST', actor: 'Rohan Kulkarni', role: 'C&B', action: 'MAKER_SUBMIT', details: 'Submitted salary revision APR-2026-01 for Priya Deshmukh (PENDING_PAYROLL_VALIDATION)' }
+        ]
+      };
+    }
+
+    // Load or initialize DB
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        if (!raw) {
+          const seed = getSeedDatabase();
+          localStorage.setItem(DB_KEY, JSON.stringify(seed));
+          return seed;
+        }
+        return JSON.parse(raw);
+      } catch (e) {
+        const seed = getSeedDatabase();
+        localStorage.setItem(DB_KEY, JSON.stringify(seed));
+        return seed;
+      }
+    }
+
+    function saveDB(db) {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    }
+
+    function resetDemoData() {
+      const seed = getSeedDatabase();
+      saveDB(seed);
+      localStorage.removeItem(SESSION_KEY);
+      appState.view = 'landing';
+      appState.activeTab = 'dashboard';
+      showToast('Demo JSON database reset to Tata Capital defaults.', 'success');
+      render();
+    }
+
+    function addAuditLog(db, actor, role, action, details) {
+      const now = new Date();
+      const ts = now.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) + ' IST';
+      db.auditLogs.unshift({
+        id: 'AUD-' + Math.floor(1000 + Math.random() * 9000),
+        timestamp: ts,
+        actor,
+        role,
+        action,
+        details
+      });
+    }
+
+    function getSessionUser(db) {
+      const email = localStorage.getItem(SESSION_KEY);
+      if (!email) return null;
+      return db.users.find(u => u.email.toLowerCase() === email.toLowerCase()) || null;
+    }
+
+    /*************************************************************************
+     * 2. FORMATTING & FINANCIAL CALCULATION ENGINES (TY 2026-27 / ESOP / SIP)
+     *************************************************************************/
+    function fmtINR(num) {
+      if (isNaN(num) || num === null || num === undefined) return '₹0';
+      const sign = num < 0 ? '-' : '';
+      return sign + '₹' + Math.round(Math.abs(num)).toLocaleString('en-IN');
+    }
+
+    function fmtPct(num) {
+      return (isNaN(num) ? 0 : Number(num)).toFixed(2) + '%';
+    }
+
+    /**
+     * Exact TY 2026-27 Income Tax Engine (ITA 2025 Section 202 - New Tax Regime Only)
+     */
+    function calculateTY2627Tax(comp, customNpsPct = null) {
+      const db = loadDB();
+      const rules = db.meta.taxRules;
+
+      const grossCashSalary = (comp.basic || 0) + (comp.hra || 0) + (comp.specialAllowance || 0) + (comp.variableBonus || 0);
+      const employerEpf = comp.employerEpf || 0;
+      const npsPct = customNpsPct !== null ? customNpsPct : (comp.basic > 0 ? ((comp.employerNps || 0) / comp.basic) * 100 : 0);
+      const rawEmployerNps = (comp.basic || 0) * (Math.min(npsPct, rules.npsMaxEmployerPct) / 100);
+
+      // Combined employer retiral cap of ₹7,50,000 (EPF + NPS)
+      const totalEmployerRetiral = employerEpf + rawEmployerNps;
+      const exemptEmployerRetiral = Math.min(totalEmployerRetiral, rules.combinedRetiralCap);
+      const taxableExcessRetiral = Math.max(0, totalEmployerRetiral - rules.combinedRetiralCap);
+
+      // Gross taxable salary before standard deduction
+      const grossTaxable = grossCashSalary + taxableExcessRetiral;
+      const stdDeduction = rules.standardDeduction; // ₹75,000
+      const taxableIncome = Math.max(0, grossTaxable - stdDeduction);
+
+      // New Tax Regime Slabs (TY 2026-27)
+      let slabTax = 0;
+      const slabs = [
+        { limit: 400000, rate: 0.00 },
+        { limit: 800000, rate: 0.05 },
+        { limit: 1200000, rate: 0.10 },
+        { limit: 1600000, rate: 0.15 },
+        { limit: 2000000, rate: 0.20 },
+        { limit: 2400000, rate: 0.25 },
+        { limit: Infinity, rate: 0.30 }
+      ];
+      let prev = 0;
+      let marginalRate = 0;
+      for (const s of slabs) {
+        if (taxableIncome > prev) {
+          const slice = Math.min(taxableIncome, s.limit) - prev;
+          slabTax += slice * s.rate;
+          marginalRate = s.rate;
+          prev = s.limit;
+        } else {
+          break;
+        }
+      }
+
+      // Section 156 (87A) Rebate up to ₹60,000 for taxable income <= ₹12,00,000
+      let rebate = 0;
+      let marginalRelief = 0;
+      let taxAfterRebate = slabTax;
+
+      if (taxableIncome <= rules.rebateLimit) {
+        rebate = Math.min(slabTax, rules.maxRebate);
+        taxAfterRebate = slabTax - rebate;
+      } else {
+        // Exact Marginal Relief above ₹12,00,000: base tax cannot exceed (taxableIncome - 12,00,000)
+        const excessIncome = taxableIncome - rules.rebateLimit;
+        if (slabTax > excessIncome) {
+          marginalRelief = slabTax - excessIncome;
+          taxAfterRebate = excessIncome;
+        }
+      }
+
+      // Surcharge (New Regime max 25%)
+      let surchargeRate = 0;
+      if (taxableIncome > 20000000) surchargeRate = 0.25;
+      else if (taxableIncome > 10000000) surchargeRate = 0.15;
+      else if (taxableIncome > 5000000) surchargeRate = 0.10;
+      const surcharge = taxAfterRebate * surchargeRate;
+
+      const cess = (taxAfterRebate + surcharge) * rules.cessRate;
+      const totalAnnualTax = Math.round(taxAfterRebate + surcharge + cess);
+      const monthlyTax = Math.round(totalAnnualTax / 12);
+
+      // Net Take-Home Calculation
+      const annualEmployeeDeductions = (comp.employeeEpf || 0) + (comp.professionalTax || 2400);
+      // If custom NPS is simulated from Special Allowance restructuring
+      const npsDelta = rawEmployerNps - (comp.employerNps || 0);
+      const adjustedCashGross = Math.max(0, grossCashSalary - Math.max(0, npsDelta));
+      const annualTakeHome = Math.max(0, adjustedCashGross - annualEmployeeDeductions - totalAnnualTax);
+      const monthlyTakeHome = Math.round(annualTakeHome / 12);
+      const effectiveTaxRate = grossCashSalary > 0 ? (totalAnnualTax / grossCashSalary) * 100 : 0;
+
+      return {
+        grossCashSalary,
+        employerEpf,
+        employerNps: Math.round(rawEmployerNps),
+        npsPct: Number(npsPct.toFixed(1)),
+        taxableExcessRetiral,
+        stdDeduction,
+        taxableIncome,
+        slabTax: Math.round(slabTax),
+        rebate: Math.round(rebate),
+        marginalRelief: Math.round(marginalRelief),
+        surcharge: Math.round(surcharge),
+        cess: Math.round(cess),
+        totalAnnualTax,
+        monthlyTax,
+        annualTakeHome,
+        monthlyTakeHome,
+        effectiveTaxRate,
+        marginalSlabWithCess: marginalRate * (1 + rules.cessRate)
+      };
+    }
+
+    /**
+     * Exact Listed TATACAP ESOP Two-Stage Tax & Returns Engine
+     */
+    function calculateESOPSimulation(grant, qty, fmv, exitPrice, holdingMonths, scenario, marginalRateWithCess) {
+      const db = loadDB();
+      const rules = db.meta.taxRules;
+      const strike = grant.exercisePrice;
+      const isUnderwater = fmv <= strike;
+
+      const exerciseCost = qty * strike;
+      const perquisitePerShare = Math.max(0, fmv - strike);
+      const totalPerquisite = perquisitePerShare * qty;
+      const stage1Tds = Math.round(totalPerquisite * Math.max(marginalRateWithCess, 0.208)); // at least 20.8% if low slab, else marginal
+      const totalCashOutlay = exerciseCost + stage1Tds;
+
+      // Stage 2: Liquidity & Capital Gains (Post-April 1, 2026 Buyback taxed as Capital Gains)
+      const effectiveExitPrice = scenario === 'stress_test' ? exitPrice : exitPrice;
+      const grossSaleProceeds = qty * effectiveExitPrice;
+      const capitalGain = (effectiveExitPrice - fmv) * qty;
+
+      let stage2Tax = 0;
+      let cgType = holdingMonths <= 12 ? 'STCG (20% + Cess)' : 'LTCG (12.5% above ₹1.25L + Cess)';
+      if (scenario === 'buyback') {
+        cgType = holdingMonths <= 12 ? 'Buyback Capital Gain — STCG (20% + Cess)' : 'Buyback Capital Gain — LTCG (12.5% > ₹1.25L)';
+      }
+
+      if (capitalGain > 0) {
+        if (holdingMonths <= 12) {
+          stage2Tax = Math.round(capitalGain * rules.stcgRate * (1 + rules.cessRate));
+        } else {
+          const taxableLtcg = Math.max(0, capitalGain - rules.ltcgExemption);
+          stage2Tax = Math.round(taxableLtcg * rules.ltcgRate * (1 + rules.cessRate));
+        }
+      }
+
+      const netPostTaxProceeds = grossSaleProceeds - stage2Tax;
+      const netPostTaxProfit = netPostTaxProceeds - totalCashOutlay;
+      const roiPct = totalCashOutlay > 0 ? (netPostTaxProfit / totalCashOutlay) * 100 : 0;
+      const years = Math.max(holdingMonths / 12, 0.25);
+      const annualizedReturnPct = (totalCashOutlay > 0 && netPostTaxProceeds > 0)
+        ? (Math.pow(netPostTaxProceeds / totalCashOutlay, 1 / years) - 1) * 100
+        : 0;
+
+      // Sell-to-cover shares needed to fund Exercise Cost + Stage 1 TDS
+      const sharesToSellForCover = fmv > 0 ? Math.min(qty, Math.ceil(totalCashOutlay / fmv)) : 0;
+      const netSharesRetained = Math.max(0, qty - sharesToSellForCover);
+
+      return {
+        isUnderwater,
+        exerciseCost,
+        totalPerquisite,
+        stage1Tds,
+        totalCashOutlay,
+        grossSaleProceeds,
+        capitalGain,
+        cgType,
+        stage2Tax,
+        netPostTaxProceeds,
+        netPostTaxProfit,
+        roiPct,
+        annualizedReturnPct,
+        sharesToSellForCover,
+        netSharesRetained
+      };
+    }
+
+    /**
+     * Goal SIP Calculation (Beginning-of-Month Compounding)
+     */
+    function calculateGoalSIP(targetToday, years, inflationPct, annualReturnPct) {
+      const inflationAdjustedFV = targetToday * Math.pow(1 + inflationPct / 100, years);
+      const r = (annualReturnPct / 100) / 12;
+      const n = years * 12;
+      let requiredSip = 0;
+      if (r > 0 && n > 0) {
+        const factor = ((Math.pow(1 + r, n) - 1) / r) * (1 + r);
+        requiredSip = inflationAdjustedFV / factor;
+      } else if (n > 0) {
+        requiredSip = inflationAdjustedFV / n;
+      }
+      return {
+        inflationAdjustedFV: Math.round(inflationAdjustedFV),
+        requiredSip: Math.round(requiredSip),
+        totalInvested: Math.round(requiredSip * n)
+      };
+    }
+
+    /**
+     * Capped Multi-Year Trailing Return Default (10Y -> 5Y -> 3Y fallback)
+     */
+    function getCappedDefaultReturn(fund) {
+      const raw = fund.r10y ?? fund.r5y ?? fund.r3y ?? 6.5;
+      return Number(Math.min(raw, fund.cap).toFixed(2));
+    }
+
+    /*************************************************************************
+     * 3. UI HELPERS: TOASTS, MODALS, SVG CHARTS
+     *************************************************************************/
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-700 text-white border-emerald-800',
+        error: 'bg-rose-700 text-white border-rose-800',
+        warning: 'bg-amber-600 text-white border-amber-700',
+        info: 'bg-tata-deep text-white border-slate-700'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center justify-between gap-3 fade-in ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-75 hover:opacity-100 text-lg leading-none">&times;</button>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4500);
+    }
+
+    function openModal(title, bodyHtml) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden fade-in">
+          <div class="px-6 py-4 bg-tata-deep text-white flex items-center justify-between">
+            <h3 class="font-display font-bold text-base">${title}</h3>
+            <button onclick="closeModal()" class="text-slate-300 hover:text-white text-xl leading-none">&times;</button>
+          </div>
+          <div class="p-6 max-h-[80vh] overflow-y-auto">${bodyHtml}</div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.classList.remove('flex');
+      root.innerHTML = '';
+    }
+
+    function renderDonutSVG(segments, centerLabel, centerValue) {
+      const total = segments.reduce((acc, s) => acc + Math.max(0, s.value), 0) || 1;
+      let cumulative = 0;
+      const radius = 40;
+      const circumference = 2 * Math.PI * radius;
+      const circles = segments.map(seg => {
+        const pct = Math.max(0, seg.value) / total;
+        const dash = pct * circumference;
+        const offset = -cumulative * circumference;
+        cumulative += pct;
+        return `<circle cx="50" cy="50" r="${radius}" fill="transparent" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${dash} ${circumference}" stroke-dashoffset="${offset}" transform="rotate(-90 50 50)" />`;
+      }).join('');
+
+      return `
+        <div class="relative w-40 h-40 mx-auto">
+          <svg viewBox="0 0 100 100" class="w-full h-full">${circles}</svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+            <span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">${centerLabel}</span>
+            <span class="text-xs font-bold text-tata-deep">${centerValue}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 4. AUTHENTICATION, FIRST-TIME PASSWORD RESET & CONSOLE-ONLY OTP
+     *************************************************************************/
+    function validateStrongPassword(pwd) {
+      if (!pwd || pwd.length < 8) return 'Password must be at least 8 characters long.';
+      if (!/[A-Z]/.test(pwd)) return 'Password must include at least one uppercase letter.';
+      if (!/[0-9]/.test(pwd)) return 'Password must include at least one number.';
+      if (!/[^A-Za-z0-9]/.test(pwd)) return 'Password must include at least one special character.';
+      if (pwd === 'Tata@123') return 'New password cannot be the default password (Tata@123).';
+      return null;
+    }
+
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim().toLowerCase();
+      const password = document.getElementById('login-password').value;
+      const db = loadDB();
+      const user = db.users.find(u => u.email.toLowerCase() === email);
+
+      if (!user || user.password !== password) {
+        showToast('Invalid Tata Capital email or password.', 'error');
+        return;
+      }
+      if (user.status === 'LOCKED') {
+        showToast('Account is locked by System Administrator. Contact IT Governance.', 'error');
+        return;
+      }
+      if (user.status === 'OFFBOARDED') {
+        showToast('Account is archived under Wellness Offboarding. Contact HR for post-exit queries.', 'warning');
+        return;
+      }
+
+      // First-Time Login Interception
+      if (user.isFirstLogin) {
+        appState.pendingFirstLoginEmail = user.email;
+        appState.view = 'first-login';
+        showToast('First-time login detected. Please set a new password to continue.', 'info');
+        render();
+        return;
+      }
+
+      localStorage.setItem(SESSION_KEY, user.email);
+      addAuditLog(db, user.name, user.role, 'USER_LOGIN', `Authenticated into ${user.role} workspace`);
+      saveDB(db);
+      appState.view = 'workspace';
+      appState.activeTab = 'dashboard';
+      showToast(`Welcome back, ${user.name}!`, 'success');
+      render();
+    }
+
+    function handleFirstLoginPasswordSubmit(e) {
+      e.preventDefault();
+      const newPwd = document.getElementById('first-new-pwd').value;
+      const confirmPwd = document.getElementById('first-confirm-pwd').value;
+      const err = validateStrongPassword(newPwd);
+      if (err) { showToast(err, 'error'); return; }
+      if (newPwd !== confirmPwd) { showToast('Passwords do not match.', 'error'); return; }
+
+      const db = loadDB();
+      const user = db.users.find(u => u.email.toLowerCase() === appState.pendingFirstLoginEmail.toLowerCase());
+      if (!user) return;
+
+      user.password = newPwd;
+      user.isFirstLogin = false;
+      addAuditLog(db, user.name, user.role, 'FIRST_LOGIN_PASSWORD_SET', 'Completed mandatory first-time password update');
+      saveDB(db);
+
+      localStorage.setItem(SESSION_KEY, user.email);
+      appState.pendingFirstLoginEmail = null;
+      appState.view = 'workspace';
+      appState.activeTab = 'dashboard';
+      showToast('Password updated successfully! Launching your Emplan workspace.', 'success');
+      render();
+    }
+
+    function handleForgotRequestOtp(e) {
+      e.preventDefault();
+      const email = document.getElementById('forgot-email').value.trim().toLowerCase();
+      const db = loadDB();
+      const user = db.users.find(u => u.email.toLowerCase() === email);
+      if (!user) {
+        showToast('No registered Tata Capital account found with that email.', 'error');
+        return;
+      }
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      otpStore[email] = { otp, expiresAt: Date.now() + 5 * 60 * 1000 };
+
+      // CRITICAL: Dispatch OTP ONLY to browser Developer Console! Never show in UI/toast/alert.
+      console.log(
+        '%c[EMPLAN SECURITY - OTP DISPATCH]',
+        'background:#003B73;color:#ffffff;padding:4px 10px;border-radius:4px;font-weight:bold;',
+        `Email: ${email} | Verification OTP: ${otp} (Valid for 5 minutes)`
+      );
+
+      addAuditLog(db, user.name, user.role, 'FORGOT_PWD_OTP_SENT', `Dispatched 6-digit console OTP for ${email}`);
+      saveDB(db);
+
+      appState.forgotEmail = email;
+      appState.forgotStep = 2;
+      render();
+    }
+
+    function handleForgotResetSubmit(e) {
+      e.preventDefault();
+      const enteredOtp = document.getElementById('forgot-otp').value.trim();
+      const newPwd = document.getElementById('forgot-new-pwd').value;
+      const confirmPwd = document.getElementById('forgot-confirm-pwd').value;
+
+      const record = otpStore[appState.forgotEmail];
+      if (!record || Date.now() > record.expiresAt) {
+        showToast('OTP has expired or is invalid. Please request a new OTP.', 'error');
+        return;
+      }
+      if (record.otp !== enteredOtp) {
+        showToast('Incorrect 6-digit OTP. Check your browser Developer Console (F12).', 'error');
+        return;
+      }
+      const err = validateStrongPassword(newPwd);
+      if (err) { showToast(err, 'error'); return; }
+      if (newPwd !== confirmPwd) { showToast('Passwords do not match.', 'error'); return; }
+
+      const db = loadDB();
+      const user = db.users.find(u => u.email.toLowerCase() === appState.forgotEmail);
+      if (!user) return;
+
+      user.password = newPwd;
+      user.isFirstLogin = false;
+      delete otpStore[appState.forgotEmail];
+      addAuditLog(db, user.name, user.role, 'PASSWORD_RESET_OTP', `Password reset verified via OTP for ${user.email}`);
+      saveDB(db);
+
+      appState.forgotStep = 1;
+      appState.forgotEmail = '';
+      appState.view = 'login';
+      showToast('Password reset successful! You can now sign in with your new password.', 'success');
+      render();
+    }
+
+    function logoutUser() {
+      const db = loadDB();
+      const user = getSessionUser(db);
+      if (user) {
+        addAuditLog(db, user.name, user.role, 'USER_LOGOUT', 'Signed out of Emplan portal');
+        saveDB(db);
+      }
+      localStorage.removeItem(SESSION_KEY);
+      appState.view = 'landing';
+      appState.activeTab = 'dashboard';
+      appState.notifDrawerOpen = false;
+      showToast('Signed out securely.', 'info');
+      render();
+    }
+
+    /*************************************************************************
+     * 5. PUBLIC LANDING PAGE & AUTH VIEWS
+     *************************************************************************/
+    function renderLandingPage() {
+      return `
+        <div class="min-h-screen flex flex-col bg-tata-bg">
+          <!-- Enterprise Header -->
+          <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-tata-navy text-white flex items-center justify-center font-display font-extrabold text-lg shadow-xs">E</div>
+                <div>
+                  <div class="font-display font-extrabold text-tata-deep text-base leading-tight tracking-tight">EMPLAN</div>
+                  <div class="text-[11px] font-semibold text-tata-cobalt tracking-wide uppercase">Tata Capital Financial Wellness</div>
+                </div>
+              </div>
+              <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+                <a href="#journey" class="hover:text-tata-navy transition">Platform Journey</a>
+                <a href="#modules" class="hover:text-tata-navy transition">Employee Modules</a>
+                <a href="#privacy" class="hover:text-tata-navy transition">Privacy Firewall</a>
+                <a href="#governance" class="hover:text-tata-navy transition">Governance</a>
+              </nav>
+              <div class="flex items-center gap-3">
+                <button onclick="appState.view='login'; render();" class="px-4 py-2 rounded-xl bg-tata-navy hover:bg-tata-deep text-white text-sm font-semibold shadow-sm transition">
+                  Employee &amp; Portal Login
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <!-- Hero Section -->
+          <section class="relative overflow-hidden bg-gradient-to-br from-tata-deep via-tata-navy to-[#0E4D8A] text-white py-16 sm:py-24">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 items-center">
+              <div class="lg:col-span-7 space-y-6">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-sky-200">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  Exclusive Internal Benefit for Tata Capital Limited &amp; Group Subsidiaries
+                </div>
+                <h1 class="font-display text-3xl sm:text-5xl font-extrabold leading-tight tracking-tight">
+                  Clarity from <span class="text-sky-300">Salary</span> to <span class="text-emerald-300">ESOPs</span> to Life Goals.
+                </h1>
+                <p class="text-slate-200 text-base sm:text-lg max-w-2xl leading-relaxed">
+                  Emplan connects your verified Tata Capital compensation, <strong>TY 2026–27 New Tax Regime</strong> planning, listed <strong>TATACAP (NSE / BSE: 544574)</strong> ESOP decision modeling, and curated <strong>Tata Mutual Fund</strong> SIP planning—without ever asking for your personal bank balance or net worth.
+                </p>
+                <div class="flex flex-wrap gap-3 pt-2">
+                  <button onclick="appState.view='login'; render();" class="px-6 py-3 rounded-xl bg-white text-tata-deep hover:bg-sky-50 font-semibold text-sm shadow-lg transition">
+                    Access Emplan Portal &rarr;
+                  </button>
+                  <a href="#journey" class="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm transition">
+                    Explore the 4-Step Journey
+                  </a>
+                </div>
+              </div>
+              <div class="lg:col-span-5">
+                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 space-y-4 shadow-2xl">
+                  <div class="flex items-center justify-between border-b border-white/15 pb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-sky-200">Live Platform Snapshot</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 text-xs font-semibold">TY 2026–27 Ready</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-white/10 rounded-xl p-3.5">
+                      <div class="text-[11px] text-sky-200">Listed Equity Ref.</div>
+                      <div class="font-display font-bold text-lg mt-0.5">TATACAP ₹337.50</div>
+                      <div class="text-[11px] text-slate-300">NSE / BSE: 544574</div>
+                    </div>
+                    <div class="bg-white/10 rounded-xl p-3.5">
+                      <div class="text-[11px] text-sky-200">Tax-Free Salaried</div>
+                      <div class="font-display font-bold text-lg mt-0.5">Up to ₹12.75L</div>
+                      <div class="text-[11px] text-slate-300">ITA 2025 Sec 202</div>
+                    </div>
+                    <div class="bg-white/10 rounded-xl p-3.5">
+                      <div class="text-[11px] text-sky-200">Mutual Fund Catalog</div>
+                      <div class="font-display font-bold text-lg mt-0.5">10 Tata Schemes</div>
+                      <div class="text-[11px] text-slate-300">Direct &amp; Regular ER</div>
+                    </div>
+                    <div class="bg-white/10 rounded-xl p-3.5">
+                      <div class="text-[11px] text-sky-200">Privacy Architecture</div>
+                      <div class="font-display font-bold text-lg mt-0.5">Zero External</div>
+                      <div class="text-[11px] text-slate-300">Wealth Data Collected</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4-Step Journey -->
+          <section id="journey" class="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-2xl mx-auto mb-12">
+              <span class="text-xs font-bold uppercase tracking-widest text-tata-cobalt">Salary-First Philosophy</span>
+              <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-tata-deep mt-2">One Connected Financial Wellness Journey</h2>
+              <p class="text-slate-600 text-sm sm:text-base mt-2">Every recommendation starts with verified employer compensation—never guesswork or invasive personal asset scraping.</p>
+            </div>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              ${[
+                { step: '01', title: 'Verified Salary & Payslip', desc: 'Inspect CTC components, Employer EPF & Corporate NPS reconciled against monthly Payroll payslips.' },
+                { step: '02', title: 'TY 2026–27 Tax & NPS', desc: 'Exact ITA 2025 New Tax Regime slabs, ₹75k Standard Deduction, Marginal Relief & 14% Corporate NPS simulation.' },
+                { step: '03', title: 'Listed TATACAP ESOPs', desc: 'Track TCL Employee Welfare Trust grants, Rule 3(8) perquisite TDS, post-2026 buybacks & net post-tax ROI.' },
+                { step: '04', title: 'Goal SIP & Tata MFs', desc: 'Convert take-home affordability into inflation-adjusted generic goals with capped-CAGR Tata Mutual Fund projections.' }
+              ].map(item => `
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs hover:shadow-md transition">
+                  <div class="w-10 h-10 rounded-xl bg-tata-sky text-tata-navy font-display font-extrabold flex items-center justify-center text-sm mb-4">${item.step}</div>
+                  <h3 class="font-display font-bold text-tata-deep text-base mb-2">${item.title}</h3>
+                  <p class="text-slate-600 text-sm leading-relaxed">${item.desc}</p>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- Employee Modules Showcase -->
+          <section id="modules" class="py-14 bg-white border-y border-slate-200">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
+                <div>
+                  <span class="text-xs font-bold uppercase tracking-widest text-tata-teal">Built for Tata Capital Employees</span>
+                  <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-tata-deep mt-1">Core Wellness Modules</h2>
+                </div>
+                <button onclick="appState.view='login'; render();" class="text-sm font-semibold text-tata-cobalt hover:underline">Launch Employee Demo &rarr;</button>
+              </div>
+              <div class="grid md:grid-cols-3 gap-6">
+                <div class="rounded-2xl border border-slate-200 p-6 bg-tata-bg/50">
+                  <div class="text-xs font-bold text-tata-cobalt uppercase mb-2">Module 1</div>
+                  <h3 class="font-display font-bold text-lg text-tata-deep mb-2">Salary, Tax &amp; Increment Engine</h3>
+                  <ul class="text-sm text-slate-600 space-y-2">
+                    <li>• Full CTC vs. Verified Monthly Payslip breakdown</li>
+                    <li>• TY 2026–27 New Regime (Sec 202) &amp; Marginal Relief</li>
+                    <li>• Corporate NPS (Sec 124) up to 14% Basic / ₹7.5L cap</li>
+                    <li>• Interactive 5%–20% Increment &amp; SIP impact simulator</li>
+                  </ul>
+                </div>
+                <div class="rounded-2xl border border-slate-200 p-6 bg-tata-bg/50">
+                  <div class="text-xs font-bold text-tata-teal uppercase mb-2">Module 2</div>
+                  <h3 class="font-display font-bold text-lg text-tata-deep mb-2">TATACAP ESOP &amp; Returns Simulator</h3>
+                  <ul class="text-sm text-slate-600 space-y-2">
+                    <li>• Vested, Unvested &amp; Expiry tracking with PIT window alerts</li>
+                    <li>• Stage 1 Rule 3(8) Perquisite TDS + Sell-to-Cover toggle</li>
+                    <li>• Stage 2 STCG (20%) / LTCG (12.5%) &amp; Post-2026 Buybacks</li>
+                    <li>• Underwater option guardrail &amp; Annualized Post-Tax ROI</li>
+                  </ul>
+                </div>
+                <div class="rounded-2xl border border-slate-200 p-6 bg-tata-bg/50">
+                  <div class="text-xs font-bold text-tata-navy uppercase mb-2">Module 3</div>
+                  <h3 class="font-display font-bold text-lg text-tata-deep mb-2">Goal Planner &amp; Tata MF Selector</h3>
+                  <ul class="text-sm text-slate-600 space-y-2">
+                    <li>• 6 Generic Life Goals with ESOP Cash-Flow Bridge</li>
+                    <li>• Privacy-safe 4-question Risk Profiler</li>
+                    <li>• Curated Tata Mutual Fund catalog (Direct vs. Regular ER)</li>
+                    <li>• Capped multi-year historical CAGR return estimator</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Privacy Firewall Trust Strip -->
+          <section id="privacy" class="py-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="bg-tata-deep rounded-3xl p-8 sm:p-10 text-white grid lg:grid-cols-2 gap-8 items-center">
+              <div>
+                <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold uppercase tracking-wider">Personal Wealth Privacy Firewall</span>
+                <h2 class="font-display text-2xl sm:text-3xl font-extrabold mt-4">Your Personal Wealth Stays 100% Private.</h2>
+                <p class="text-slate-300 text-sm sm:text-base mt-3 leading-relaxed">
+                  Emplan is architected to operate solely on employer-verified payroll and ESOP records. HR analytics enforce strict <strong>k-anonymity (n ≥ 15)</strong> so no individual salary or goal can ever be inferred.
+                </p>
+              </div>
+              <div class="grid sm:grid-cols-2 gap-4 text-sm">
+                <div class="bg-white/10 rounded-2xl p-5 border border-white/10">
+                  <div class="font-bold text-emerald-300 mb-2">✓ Permitted Employer Data</div>
+                  <ul class="space-y-1.5 text-slate-200 text-xs">
+                    <li>• Verified CTC &amp; Payslip Baseline</li>
+                    <li>• Employer EPF &amp; Corporate NPS</li>
+                    <li>• TATACAP ESOP Grants &amp; Vesting</li>
+                    <li>• Generic Goal Targets &amp; Risk Horizon</li>
+                  </ul>
+                </div>
+                <div class="bg-rose-500/10 rounded-2xl p-5 border border-rose-400/20">
+                  <div class="font-bold text-rose-300 mb-2">✕ Strictly Prohibited Data</div>
+                  <ul class="space-y-1.5 text-slate-200 text-xs">
+                    <li>• Bank Balances &amp; Personal Savings</li>
+                    <li>• External Demat / MF Portfolios</li>
+                    <li>• Real Estate, Gold or Net Worth</li>
+                    <li>• Credit Cards &amp; Personal Loans</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Governance & Footer -->
+          <footer id="governance" class="bg-white border-t border-slate-200 py-10 mt-auto">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between gap-6 text-xs text-slate-500">
+              <div class="max-w-2xl space-y-2">
+                <div class="font-display font-bold text-tata-deep text-sm">EMPLAN — Tata Capital Limited Internal Financial Wellness Platform</div>
+                <p>
+                  <strong>Educational Simulation Notice:</strong> All tax, ESOP, and Tata Mutual Fund calculations are deterministic, rule-based educational illustrations using internal datasets (zero external APIs). They do not constitute SEBI-registered investment advice or statutory tax filing. Tata Asset Management Private Limited is a Tata Group affiliate. Designated Persons remain subject to Tata Capital's SEBI PIT Code of Conduct.
+                </p>
+              </div>
+              <div class="flex flex-col sm:items-end justify-between gap-2">
+                <div class="font-semibold text-slate-700">5-Role Maker-Checker Governance</div>
+                <div>Employee • HR • C&amp;B • Payroll &amp; Tax • System Admin</div>
+              </div>
+            </div>
+          </footer>
+        </div>
+      `;
+    }
+
+    function renderLoginView() {
+      return `
+        <div class="min-h-screen grid lg:grid-cols-12 bg-tata-bg">
+          <!-- Left Brand Panel -->
+          <div class="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-tata-deep via-tata-navy to-[#104C8B] text-white p-12 flex-col justify-between">
+            <div>
+              <button onclick="appState.view='landing'; render();" class="inline-flex items-center gap-2 text-xs text-sky-200 hover:text-white mb-10">
+                &larr; Back to Public Overview
+              </button>
+              <div class="flex items-center gap-3 mb-6">
+                <div class="w-11 h-11 rounded-xl bg-white text-tata-navy flex items-center justify-center font-display font-extrabold text-xl">E</div>
+                <div>
+                  <div class="font-display font-extrabold text-xl tracking-tight">EMPLAN</div>
+                  <div class="text-xs text-sky-200 uppercase tracking-wider">Tata Capital Limited</div>
+                </div>
+              </div>
+              <h2 class="font-display text-3xl font-extrabold leading-tight">Unified Financial Wellness &amp; Governance Portal</h2>
+              <p class="text-slate-200 text-sm mt-4 leading-relaxed">
+                Sign in with your Tata Capital corporate credentials to access your role-specific workspace—powered by real-time Maker-Checker workflows and TY 2026–27 compliance.
+              </p>
+            </div>
+            <div class="bg-white/10 border border-white/15 rounded-2xl p-5 text-xs text-sky-100 space-y-1.5">
+              <div class="font-bold text-white">Security &amp; Prototype Notice</div>
+              <div>• First-time employee logins enforce a mandatory password change.</div>
+              <div>• Forgot Password dispatches a 6-digit OTP exclusively to the browser Developer Console (F12).</div>
+            </div>
+          </div>
+
+          <!-- Right Login Form -->
+          <div class="lg:col-span-7 flex flex-col justify-center items-center p-6 sm:p-12">
+            <div class="w-full max-w-md space-y-6">
+              <div class="lg:hidden flex items-center justify-between">
+                <span class="font-display font-extrabold text-tata-navy text-lg">EMPLAN | Tata Capital</span>
+                <button onclick="appState.view='landing'; render();" class="text-xs font-semibold text-tata-cobalt">&larr; Home</button>
+              </div>
+
+              <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-7 sm:p-8">
+                <h1 class="font-display text-2xl font-extrabold text-tata-deep">Sign in to Emplan</h1>
+                <p class="text-sm text-slate-500 mt-1">Enter your Tata Capital corporate email and password.</p>
+
+                <form onsubmit="handleLoginSubmit(event)" class="mt-6 space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Corporate Email</label>
+                    <input id="login-email" type="email" required placeholder="name@tatacapital.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-tata-cobalt" />
+                  </div>
+                  <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                      <label class="block text-xs font-semibold text-slate-700">Password</label>
+                      <button type="button" onclick="appState.view='forgot-password'; appState.forgotStep=1; render();" class="text-xs font-semibold text-tata-cobalt hover:underline">Forgot Password?</button>
+                    </div>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-tata-cobalt" />
+                  </div>
+                  <button type="submit" class="w-full py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold text-sm shadow-sm transition">
+                    Sign In
+                  </button>
+                </form>
+              </div>
+
+              <!-- Collapsible Demo Accounts Reference -->
+              <details class="bg-white rounded-2xl border border-slate-200 p-4 text-xs">
+                <summary class="font-semibold text-tata-navy cursor-pointer select-none flex items-center justify-between">
+                  <span>Demo Accounts Reference (Click to Expand &amp; Quick-Fill)</span>
+                  <span class="text-slate-400">6 Seeded Accounts</span>
+                </summary>
+                <div class="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                  ${[
+                    { label: 'Employee (First-Time Login)', email: 'aarav.sharma@tatacapital.com', pwd: 'Tata@123', badge: 'Triggers Reset' },
+                    { label: 'Employee (Active)', email: 'priya.deshmukh@tatacapital.com', pwd: 'Priya@2026', badge: 'Direct Login' },
+                    { label: 'HR Manager', email: 'hr@tatacapital.com', pwd: 'Hr@2026', badge: 'HR Role' },
+                    { label: 'C&B Specialist', email: 'cnb@tatacapital.com', pwd: 'Cnb@2026', badge: 'Maker' },
+                    { label: 'Payroll & Tax Lead', email: 'payroll@tatacapital.com', pwd: 'Payroll@2026', badge: 'Checker' },
+                    { label: 'System Admin', email: 'admin@tatacapital.com', pwd: 'Admin@2026', badge: 'No Top Bell' }
+                  ].map(acc => `
+                    <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-tata-sky/60 transition">
+                      <div>
+                        <div class="font-semibold text-slate-800">${acc.label} <span class="ml-1 px-1.5 py-0.5 rounded bg-slate-200 text-[10px]">${acc.badge}</span></div>
+                        <div class="text-slate-500">${acc.email} / <code class="text-tata-navy font-semibold">${acc.pwd}</code></div>
+                      </div>
+                      <button type="button" onclick="document.getElementById('login-email').value='${acc.email}'; document.getElementById('login-password').value='${acc.pwd}';" class="px-2.5 py-1 rounded-lg bg-tata-navy text-white font-semibold hover:bg-tata-deep">Fill</button>
+                    </div>
+                  `).join('')}
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFirstLoginView() {
+      return `
+        <div class="min-h-screen flex items-center justify-center bg-tata-bg p-4">
+          <div class="bg-white rounded-2xl shadow-lg border border-slate-200 max-w-md w-full p-8 fade-in">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xl mb-4">🔐</div>
+            <h1 class="font-display text-xl font-extrabold text-tata-deep">First-Time Login: Create Your New Password</h1>
+            <p class="text-xs text-slate-500 mt-1.5">
+              Account: <strong class="text-tata-navy">${appState.pendingFirstLoginEmail}</strong>. For your security, you must replace the default onboarding password (<code class="font-semibold">Tata@123</code>) before accessing your financial wellness dashboard.
+            </p>
+            <form onsubmit="handleFirstLoginPasswordSubmit(event)" class="mt-5 space-y-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+                <input id="first-new-pwd" type="password" required placeholder="Min 8 chars, Uppercase, Number, Special" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-tata-cobalt focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+                <input id="first-confirm-pwd" type="password" required placeholder="Re-enter new password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-tata-cobalt focus:outline-none" />
+              </div>
+              <div class="text-[11px] text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                Requirements: Minimum 8 characters, 1 uppercase letter, 1 number, 1 special character, and cannot equal <code>Tata@123</code>.
+              </div>
+              <div class="flex gap-2 pt-1">
+                <button type="button" onclick="appState.view='login'; appState.pendingFirstLoginEmail=null; render();" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="flex-1 py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white text-sm font-semibold">Set Password &amp; Continue</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderForgotPasswordView() {
+      return `
+        <div class="min-h-screen flex items-center justify-center bg-tata-bg p-4">
+          <div class="bg-white rounded-2xl shadow-lg border border-slate-200 max-w-md w-full p-8 fade-in">
+            <h1 class="font-display text-xl font-extrabold text-tata-deep">Reset Emplan Password</h1>
+            ${appState.forgotStep === 1 ? `
+              <p class="text-xs text-slate-500 mt-1.5">Enter your registered Tata Capital email to receive a 6-digit verification OTP.</p>
+              <form onsubmit="handleForgotRequestOtp(event)" class="mt-5 space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Registered Corporate Email</label>
+                  <input id="forgot-email" type="email" required placeholder="name@tatacapital.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-tata-cobalt focus:outline-none" />
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="appState.view='login'; render();" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 text-sm font-semibold">Back</button>
+                  <button type="submit" class="flex-1 py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white text-sm font-semibold">Send Verification OTP</button>
+                </div>
+              </form>
+            ` : `
+              <div class="mt-3 p-3.5 rounded-xl bg-tata-sky border border-blue-200 text-xs text-tata-deep">
+                <strong>OTP Dispatched:</strong> A 6-digit verification OTP has been dispatched for <strong>${appState.forgotEmail}</strong>. For this frontend prototype, open your browser <strong>Developer Console (F12 &rarr; Console)</strong> to view the OTP.
+              </div>
+              <form onsubmit="handleForgotResetSubmit(event)" class="mt-5 space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">6-Digit Verification OTP</label>
+                  <input id="forgot-otp" type="text" maxlength="6" required placeholder="Enter 6-digit OTP from Console" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm tracking-widest font-mono focus:ring-2 focus:ring-tata-cobalt focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+                  <input id="forgot-new-pwd" type="password" required placeholder="Min 8 chars, Uppercase, Number, Special" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-tata-cobalt focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+                  <input id="forgot-confirm-pwd" type="password" required placeholder="Re-enter new password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-tata-cobalt focus:outline-none" />
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="appState.forgotStep=1; render();" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 text-sm font-semibold">Resend</button>
+                  <button type="submit" class="flex-1 py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white text-sm font-semibold">Verify OTP &amp; Reset</button>
+                </div>
+              </form>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 6. WORKSPACE SHELL (SIDEBAR, TOP BAR & NOTIFICATION BELL RULE)
+     *************************************************************************/
+    function getNavItemsForRole(role) {
+      const map = {
+        'Employee': [
+          { id: 'dashboard', label: 'Unified Dashboard', icon: '📊' },
+          { id: 'salary', label: 'Salary & Take-Home', icon: '💼' },
+          { id: 'tax', label: 'Tax & Increment Sim', icon: '🧮' },
+          { id: 'esop', label: 'ESOP & Returns', icon: '📈' },
+          { id: 'goals', label: 'Goal Planner & SIP', icon: '🎯' },
+          { id: 'mf', label: 'Risk & Tata MF Selector', icon: '🏛️' },
+          { id: 'queries', label: 'Helpdesk Queries', icon: '💬' },
+          { id: 'profile', label: 'Profile & Security', icon: '👤' }
+        ],
+        'HR': [
+          { id: 'dashboard', label: 'Wellness Analytics', icon: '📊' },
+          { id: 'upload', label: 'Employee Master Upload', icon: '📤' },
+          { id: 'directory', label: 'Employee Directory', icon: '👥' },
+          { id: 'offboarding', label: 'Wellness Offboarding', icon: '🚪' },
+          { id: 'notifications', label: 'Cohort Notifications', icon: '📢' },
+          { id: 'queries', label: 'Query Resolution', icon: '💬' },
+          { id: 'profile', label: 'Profile & Security', icon: '👤' }
+        ],
+        'C&B': [
+          { id: 'dashboard', label: 'C&B Dashboard', icon: '📊' },
+          { id: 'salary_maker', label: 'Salary & Increment Maker', icon: '💰' },
+          { id: 'esop_maker', label: 'ESOP Grants & Vesting', icon: '📜' },
+          { id: 'benefits', label: 'Benefits & NPS Levers', icon: '🛡️' },
+          { id: 'notifications', label: 'C&B Notifications', icon: '📢' },
+          { id: 'queries', label: 'Query Resolution', icon: '💬' },
+          { id: 'profile', label: 'Profile & Security', icon: '👤' }
+        ],
+        'Payroll & Tax': [
+          { id: 'dashboard', label: 'Payroll Dashboard', icon: '📊' },
+          { id: 'validation', label: 'C&B Validation Queue', icon: '✅' },
+          { id: 'reconcile', label: 'Take-Home vs Payslip', icon: '🧾' },
+          { id: 'tds', label: 'Tax Decl. & ESOP TDS', icon: '🏛️' },
+          { id: 'queries', label: 'Query Resolution', icon: '💬' },
+          { id: 'profile', label: 'Profile & Security', icon: '👤' }
+        ],
+        'Admin': [
+          { id: 'dashboard', label: 'Admin Dashboard', icon: '📊' },
+          { id: 'accounts', label: 'Accounts & Roles', icon: '🔑' },
+          { id: 'config', label: 'System & Master Config', icon: '⚙️' },
+          { id: 'notifications', label: 'Notification Management', icon: '📢' },
+          { id: 'audit', label: 'Audit Logs & Reports', icon: '📋' },
+          { id: 'profile', label: 'Profile & Security', icon: '👤' }
+        ]
+      };
+      return map[role] || [];
+    }
+
+    function markNotificationRead(notifId) {
+      const db = loadDB();
+      const user = getSessionUser(db);
+      if (!user) return;
+      const n = db.notifications.find(x => x.id === notifId);
+      if (n && !n.readBy.includes(user.email)) {
+        n.readBy.push(user.email);
+        saveDB(db);
+        render();
+      }
+    }
+
+    function renderWorkspace() {
+      const db = loadDB();
+      const user = getSessionUser(db);
+      if (!user) { appState.view = 'login'; return renderLoginView(); }
+
+      const navItems = getNavItemsForRole(user.role);
+      const currentNav = navItems.find(n => n.id === appState.activeTab) || navItems[0];
+
+      // Filter notifications for this user's role
+      const roleNotifs = db.notifications.filter(n => n.targetRoles.includes(user.role));
+      const unreadCount = roleNotifs.filter(n => !n.readBy.includes(user.email)).length;
+
+      // CRITICAL RULE: Admin does NOT have the top Notification Bell icon!
+      const showTopBell = user.role !== 'Admin';
+
+      let mainContent = '';
+      if (appState.activeTab === 'profile') {
+        mainContent = renderSharedProfileView(user);
+      } else if (user.role === 'Employee') {
+        mainContent = renderEmployeeModule(db, user, appState.activeTab);
+      } else if (user.role === 'HR') {
+        mainContent = renderHRModule(db, user, appState.activeTab);
+      } else if (user.role === 'C&B') {
+        mainContent = renderCnBModule(db, user, appState.activeTab);
+      } else if (user.role === 'Payroll & Tax') {
+        mainContent = renderPayrollModule(db, user, appState.activeTab);
+      } else if (user.role === 'Admin') {
+        mainContent = renderAdminModule(db, user, appState.activeTab);
+      }
+
+      return `
+        <div class="min-h-screen flex bg-tata-bg">
+          <!-- Mobile Sidebar Backdrop -->
+          ${appState.mobileSidebarOpen ? `<div onclick="appState.mobileSidebarOpen=false; render();" class="fixed inset-0 bg-slate-900/50 z-30 lg:hidden"></div>` : ''}
+
+          <!-- Left Sidebar -->
+          <aside class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-tata-deep text-white flex flex-col transition-transform duration-200 ${appState.mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}">
+            <div class="h-16 px-5 flex items-center justify-between border-b border-white/10">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-white text-tata-navy font-display font-extrabold flex items-center justify-center text-base">E</div>
+                <div>
+                  <div class="font-display font-extrabold text-sm tracking-tight leading-none">EMPLAN</div>
+                  <div class="text-[10px] text-sky-300 font-semibold uppercase tracking-wider mt-0.5">Tata Capital</div>
+                </div>
+              </div>
+              <button onclick="appState.mobileSidebarOpen=false; render();" class="lg:hidden text-slate-300 hover:text-white">&times;</button>
+            </div>
+
+            <div class="px-4 py-3 border-b border-white/10 bg-white/5">
+              <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">${user.role} Workspace</div>
+              <div class="text-xs font-semibold text-white truncate mt-0.5">${user.name}</div>
+              <div class="text-[11px] text-slate-400 truncate">${user.businessUnit}</div>
+            </div>
+
+            <nav class="flex-1 overflow-y-auto p-3 space-y-1">
+              ${navItems.map(item => `
+                <button onclick="appState.activeTab='${item.id}'; appState.mobileSidebarOpen=false; appState.notifDrawerOpen=false; render();"
+                  class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${appState.activeTab === item.id ? 'bg-tata-cobalt text-white shadow-sm' : 'text-slate-300 hover:bg-white/10 hover:text-white'}">
+                  <span class="text-base">${item.icon}</span>
+                  <span class="truncate">${item.label}</span>
+                </button>
+              `).join('')}
+            </nav>
+
+            <div class="p-3 border-t border-white/10">
+              <button onclick="logoutUser()" class="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-rose-600/90 text-slate-200 hover:text-white text-xs font-semibold transition">
+                Sign Out
+              </button>
+            </div>
+          </aside>
+
+          <!-- Main Content Area -->
+          <div class="flex-1 flex flex-col min-w-0">
+            <!-- Top Header Bar -->
+            <header class="sticky top-0 z-20 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <button onclick="appState.mobileSidebarOpen=true; render();" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100">
+                  ☰
+                </button>
+                <div>
+                  <h1 class="font-display font-bold text-tata-deep text-base sm:text-lg leading-tight">${currentNav.label}</h1>
+                  <div class="text-[11px] text-slate-500 hidden sm:block">${db.meta.organization} • ${db.meta.taxYear}</div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3 relative">
+                <span class="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-tata-sky text-tata-navy border border-blue-200">
+                  ${user.role}
+                </span>
+
+                ${showTopBell ? `
+                  <div class="relative">
+                    <button onclick="appState.notifDrawerOpen=!appState.notifDrawerOpen; render();" class="relative p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 transition" title="Notifications">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+                      ${unreadCount > 0 ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">${unreadCount}</span>` : ''}
+                    </button>
+
+                    ${appState.notifDrawerOpen ? `
+                      <div class="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden fade-in">
+                        <div class="px-4 py-3 bg-tata-deep text-white flex items-center justify-between">
+                          <span class="font-display font-bold text-sm">Notifications (${unreadCount} unread)</span>
+                          <button onclick="appState.notifDrawerOpen=false; render();" class="text-slate-300 hover:text-white">&times;</button>
+                        </div>
+                        <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                          ${roleNotifs.length === 0 ? `<div class="p-6 text-center text-xs text-slate-500">No notifications yet.</div>` : roleNotifs.map(n => {
+                            const isRead = n.readBy.includes(user.email);
+                            return `
+                              <div class="p-3.5 ${isRead ? 'bg-white' : 'bg-tata-sky/50'}">
+                                <div class="flex items-start justify-between gap-2">
+                                  <div class="font-semibold text-xs text-tata-deep">${n.title}</div>
+                                  ${!isRead ? `<button onclick="markNotificationRead('${n.id}')" class="text-[10px] font-semibold text-tata-cobalt hover:underline shrink-0">Mark Read</button>` : `<span class="text-[10px] text-slate-400">Read</span>`}
+                                </div>
+                                <p class="text-xs text-slate-600 mt-1">${n.message}</p>
+                                <div class="text-[10px] text-slate-400 mt-1.5">${n.sender} • ${n.timestamp}</div>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
+                  </div>
+                ` : ''}
+
+                <button onclick="appState.activeTab='profile'; appState.notifDrawerOpen=false; render();" class="w-9 h-9 rounded-xl bg-tata-navy text-white font-display font-bold text-xs flex items-center justify-center hover:bg-tata-deep transition" title="Profile">
+                  ${user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+                </button>
+              </div>
+            </header>
+
+            <!-- Dynamic Module Content -->
+            <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto fade-in">
+              ${mainContent}
+            </main>
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 7. SHARED PROFILE & PASSWORD CHANGE VIEW (ALL 5 ROLES)
+     *************************************************************************/
+    function handleChangePassword(e) {
+      e.preventDefault();
+      const currentPwd = document.getElementById('prof-curr-pwd').value;
+      const newPwd = document.getElementById('prof-new-pwd').value;
+      const confirmPwd = document.getElementById('prof-conf-pwd').value;
+
+      const db = loadDB();
+      const user = getSessionUser(db);
+      if (!user) return;
+      if (user.password !== currentPwd) { showToast('Current password is incorrect.', 'error'); return; }
+      const err = validateStrongPassword(newPwd);
+      if (err) { showToast(err, 'error'); return; }
+      if (newPwd !== confirmPwd) { showToast('New passwords do not match.', 'error'); return; }
+
+      user.password = newPwd;
+      addAuditLog(db, user.name, user.role, 'PASSWORD_CHANGED', 'Updated account password from Profile');
+      saveDB(db);
+      showToast('Password updated successfully.', 'success');
+      e.target.reset();
+    }
+
+    function renderSharedProfileView(user) {
+      return `
+        <div class="grid lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+            <div class="flex items-center gap-4 pb-5 border-b border-slate-100">
+              <div class="w-14 h-14 rounded-2xl bg-tata-navy text-white font-display font-extrabold text-xl flex items-center justify-center">
+                ${user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+              </div>
+              <div>
+                <h2 class="font-display font-bold text-lg text-tata-deep">${user.name}</h2>
+                <div class="text-xs text-slate-500">${user.email}</div>
+                <span class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-tata-sky text-tata-navy text-[11px] font-semibold">${user.role}</span>
+              </div>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4 mt-5 text-sm">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100"><div class="text-[11px] text-slate-500">Employee ID</div><div class="font-semibold text-slate-800">${user.id}</div></div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100"><div class="text-[11px] text-slate-500">Business Unit</div><div class="font-semibold text-slate-800">${user.businessUnit}</div></div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100"><div class="text-[11px] text-slate-500">Department</div><div class="font-semibold text-slate-800">${user.department}</div></div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100"><div class="text-[11px] text-slate-500">Grade / Designation</div><div class="font-semibold text-slate-800">${user.grade}</div></div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100"><div class="text-[11px] text-slate-500">Tax Residency Status</div><div class="font-semibold text-slate-800">${user.residency || 'Resident Individual'}</div></div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100"><div class="text-[11px] text-slate-500">Date of Joining</div><div class="font-semibold text-slate-800">${user.doj || '2022-01-01'}</div></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+            <h3 class="font-display font-bold text-base text-tata-deep mb-1">Change Password</h3>
+            <p class="text-xs text-slate-500 mb-4">Updates your Emplan JSON credential in real time.</p>
+            <form onsubmit="handleChangePassword(event)" class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Current Password</label>
+                <input id="prof-curr-pwd" type="password" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+                <input id="prof-new-pwd" type="password" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+                <input id="prof-conf-pwd" type="password" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white text-sm font-semibold transition">Update Password</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 8. ROLE 1: EMPLOYEE MODULES
+     *************************************************************************/
+    function renderEmployeeModule(db, user, tab) {
+      const comp = user.compensation || { ctc: 1200000, basic: 480000, hra: 192000, specialAllowance: 380000, variableBonus: 80000, employerEpf: 38000, employerNps: 30000, employeeEpf: 38000, professionalTax: 2400, verifiedMonthlyPayslip: 88000, lastVerifiedMonth: 'Nov 2026' };
+      const tax = calculateTY2627Tax(comp);
+      const grants = user.esopGrants || [];
+      const refPrice = db.meta.referenceMarketPrice;
+      const vestedValue = grants.reduce((acc, g) => acc + Math.max(0, (refPrice - g.exercisePrice) * g.vestedOptions), 0);
+      const sipCapacity = Math.round(tax.monthlyTakeHome * (appState.goalContribPct / 100));
+
+      if (tab === 'dashboard') {
+        const donut = renderDonutSVG([
+          { value: tax.annualTakeHome, color: '#0F766E' },
+          { value: tax.totalAnnualTax, color: '#1D63B8' },
+          { value: comp.employerEpf + comp.employerNps + comp.employeeEpf, color: '#003B73' }
+        ], 'Annual CTC', fmtINR(comp.ctc));
+
+        return `
+          <div class="space-y-6">
+            <!-- Journey Quick-Action Bar -->
+            <div class="bg-gradient-to-r from-tata-deep to-tata-navy rounded-2xl p-5 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <div class="text-xs text-sky-200 font-semibold">Welcome, ${user.name} • ${user.grade}</div>
+                <h2 class="font-display font-extrabold text-xl mt-0.5">Your Financial Wellness Snapshot</h2>
+              </div>
+              <div class="flex flex-wrap gap-2 text-xs font-semibold">
+                <button onclick="appState.activeTab='salary'; render();" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25">1. Salary &rarr;</button>
+                <button onclick="appState.activeTab='tax'; render();" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25">2. Tax &rarr;</button>
+                <button onclick="appState.activeTab='esop'; render();" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25">3. ESOP &rarr;</button>
+                <button onclick="appState.activeTab='goals'; render();" class="px-3 py-1.5 rounded-lg bg-emerald-500/30 hover:bg-emerald-500/40 text-emerald-100">4. Goals</button>
+              </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase">Annual CTC</div>
+                <div class="font-display font-extrabold text-xl text-tata-deep mt-1">${fmtINR(comp.ctc)}</div>
+                <div class="text-[11px] text-emerald-700 mt-1">Published by Payroll</div>
+              </div>
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase">Monthly Take-Home</div>
+                <div class="font-display font-extrabold text-xl text-tata-teal mt-1">${fmtINR(tax.monthlyTakeHome)}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Payslip: ${fmtINR(comp.verifiedMonthlyPayslip)}</div>
+              </div>
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase">TY 26–27 Effective Tax</div>
+                <div class="font-display font-extrabold text-xl text-tata-cobalt mt-1">${fmtPct(tax.effectiveTaxRate)}</div>
+                <div class="text-[11px] text-slate-500 mt-1">${fmtINR(tax.totalAnnualTax)} / yr</div>
+              </div>
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase">Vested ESOP Gain</div>
+                <div class="font-display font-extrabold text-xl text-tata-navy mt-1">${fmtINR(vestedValue)}</div>
+                <div class="text-[11px] text-slate-500 mt-1">TATACAP @ ₹${refPrice}</div>
+              </div>
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase">Monthly SIP Capacity</div>
+                <div class="font-display font-extrabold text-xl text-emerald-700 mt-1">${fmtINR(sipCapacity)}</div>
+                <div class="text-[11px] text-slate-500 mt-1">${appState.goalContribPct}% of Take-Home</div>
+              </div>
+            </div>
+
+            <!-- Charts & Alerts Row -->
+            <div class="grid lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+                <h3 class="font-display font-bold text-sm text-tata-deep mb-4">Annual CTC Allocation</h3>
+                <div class="flex flex-col sm:flex-row items-center gap-6">
+                  ${donut}
+                  <div class="space-y-2.5 text-xs flex-1 w-full">
+                    <div class="flex items-center justify-between"><span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#0F766E]"></span>Net Take-Home</span><strong>${fmtINR(tax.annualTakeHome)}</strong></div>
+                    <div class="flex items-center justify-between"><span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#1D63B8]"></span>TY 26–27 Tax</span><strong>${fmtINR(tax.totalAnnualTax)}</strong></div>
+                    <div class="flex items-center justify-between"><span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#003B73]"></span>EPF &amp; Corp. NPS</span><strong>${fmtINR(comp.employerEpf + comp.employerNps + comp.employeeEpf)}</strong></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between mb-4">
+                    <h3 class="font-display font-bold text-sm text-tata-deep">Active Financial Goals &amp; Required SIP</h3>
+                    <button onclick="appState.activeTab='goals'; render();" class="text-xs font-semibold text-tata-cobalt hover:underline">Manage Goals &rarr;</button>
+                  </div>
+                  <div class="space-y-3">
+                    ${(user.goals || []).length === 0 ? `<div class="text-xs text-slate-500 py-4">No goals added yet. Create your first generic goal in Goal Planner.</div>` : (user.goals || []).map(g => {
+                      const calc = calculateGoalSIP(g.targetAmount, g.years, g.inflation, g.expectedReturn);
+                      const pct = Math.min(100, Math.round((sipCapacity / Math.max(1, calc.requiredSip)) * 100));
+                      return `
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                          <div class="flex items-center justify-between text-xs mb-1">
+                            <span class="font-bold text-tata-deep">${g.name} <span class="font-normal text-slate-500">(${g.years} yrs)</span></span>
+                            <span class="font-semibold text-tata-teal">SIP: ${fmtINR(calc.requiredSip)}/mo</span>
+                          </div>
+                          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                            <div class="h-full bg-tata-cobalt rounded-full" style="width:${pct}%"></div>
+                          </div>
+                          <div class="flex justify-between text-[11px] text-slate-500 mt-1">
+                            <span>Inflation-Adj. Target: ${fmtINR(calc.inflationAdjustedFV)}</span>
+                            <span>${g.recommendedCategory}</span>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <span class="text-slate-600">SEBI PIT Trading Window (TATACAP):</span>
+                  <span class="px-2.5 py-0.5 rounded-full font-bold ${db.meta.pitTradingWindow === 'OPEN' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${db.meta.pitTradingWindow}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'salary') {
+        const variance = tax.monthlyTakeHome - comp.verifiedMonthlyPayslip;
+        return `
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <div>
+                  <h2 class="font-display font-bold text-lg text-tata-deep">Verified Salary &amp; Take-Home Analysis</h2>
+                  <p class="text-xs text-slate-500">Employer-published CTC reconciled with ${comp.lastVerifiedMonth} Payroll Payslip Baseline.</p>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">🛡️ Zero External Wealth Collected</span>
+              </div>
+
+              <div class="grid lg:grid-cols-2 gap-6 mt-5">
+                <div class="overflow-x-auto">
+                  <table class="w-full text-sm">
+                    <thead><tr class="text-left text-xs text-slate-500 border-b"><th class="pb-2">CTC Component</th><th class="pb-2 text-right">Annual</th><th class="pb-2 text-right">Monthly</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr><td class="py-2.5 font-medium">Basic Salary</td><td class="text-right">${fmtINR(comp.basic)}</td><td class="text-right text-slate-500">${fmtINR(comp.basic/12)}</td></tr>
+                      <tr><td class="py-2.5 font-medium">House Rent Allowance (HRA)</td><td class="text-right">${fmtINR(comp.hra)}</td><td class="text-right text-slate-500">${fmtINR(comp.hra/12)}</td></tr>
+                      <tr><td class="py-2.5 font-medium">Special Allowance</td><td class="text-right">${fmtINR(comp.specialAllowance)}</td><td class="text-right text-slate-500">${fmtINR(comp.specialAllowance/12)}</td></tr>
+                      <tr><td class="py-2.5 font-medium">Performance / Variable Bonus</td><td class="text-right">${fmtINR(comp.variableBonus)}</td><td class="text-right text-slate-500">${fmtINR(comp.variableBonus/12)}</td></tr>
+                      <tr><td class="py-2.5 font-medium text-tata-navy">Employer EPF Contribution</td><td class="text-right">${fmtINR(comp.employerEpf)}</td><td class="text-right text-slate-500">${fmtINR(comp.employerEpf/12)}</td></tr>
+                      <tr><td class="py-2.5 font-medium text-tata-teal">Employer Corporate NPS (Sec 124)</td><td class="text-right">${fmtINR(comp.employerNps)}</td><td class="text-right text-slate-500">${fmtINR(comp.employerNps/12)}</td></tr>
+                      <tr class="bg-tata-sky/50 font-bold text-tata-deep"><td class="py-3 px-2 rounded-l-lg">Total Annual CTC</td><td class="text-right">${fmtINR(comp.ctc)}</td><td class="text-right px-2 rounded-r-lg">${fmtINR(comp.ctc/12)}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div class="space-y-4">
+                  <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <h3 class="font-display font-bold text-sm text-tata-deep">Take-Home vs. Verified Payslip (${comp.lastVerifiedMonth})</h3>
+                    <div class="flex justify-between text-sm"><span class="text-slate-600">Emplan Estimated Monthly Take-Home</span><strong class="text-tata-teal">${fmtINR(tax.monthlyTakeHome)}</strong></div>
+                    <div class="flex justify-between text-sm"><span class="text-slate-600">Payroll Verified Payslip Net Pay</span><strong class="text-tata-deep">${fmtINR(comp.verifiedMonthlyPayslip)}</strong></div>
+                    <div class="flex justify-between text-xs pt-2 border-t border-slate-200">
+                      <span class="text-slate-500">Monthly Reconciliation Variance</span>
+                      <span class="font-semibold ${Math.abs(variance) < 2500 ? 'text-emerald-700' : 'text-amber-700'}">${fmtINR(variance)}</span>
+                    </div>
+                  </div>
+                  <div class="p-4 rounded-xl bg-tata-sky/60 border border-blue-200 text-xs text-tata-deep">
+                    <strong>Note:</strong> Employee EPF (${fmtINR(comp.employeeEpf)}/yr), Professional Tax (${fmtINR(comp.professionalTax)}/yr), and TY 2026–27 Monthly TDS (${fmtINR(tax.monthlyTax)}/mo) are deducted from gross cash salary.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'tax') {
+        const currentNpsPct = comp.basic > 0 ? Math.round((comp.employerNps / comp.basic) * 100) : 0;
+        const simNpsPct = appState.taxSimNpsPct !== null ? appState.taxSimNpsPct : currentNpsPct;
+        const simTax = calculateTY2627Tax(comp, simNpsPct);
+        const taxSaved = Math.max(0, tax.totalAnnualTax - simTax.totalAnnualTax);
+
+        // Increment simulation
+        const incMult = 1 + (appState.taxSimIncrementPct / 100);
+        const incComp = {
+          ...comp,
+          ctc: Math.round(comp.ctc * incMult),
+          basic: Math.round(comp.basic * incMult),
+          hra: Math.round(comp.hra * incMult),
+          specialAllowance: Math.round(comp.specialAllowance * incMult),
+          variableBonus: Math.round(comp.variableBonus * incMult),
+          employerEpf: Math.round(comp.employerEpf * incMult),
+          employerNps: Math.round(comp.employerNps * incMult),
+          employeeEpf: Math.round(comp.employeeEpf * incMult)
+        };
+        const incTax = calculateTY2627Tax(incComp);
+        const monthlyTakeHomeGain = incTax.monthlyTakeHome - tax.monthlyTakeHome;
+
+        return `
+          <div class="space-y-6">
+            <!-- TY 2026-27 New Tax Regime Breakdown -->
+            <div class="grid lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 class="font-display font-bold text-base text-tata-deep">TY 2026–27 Income Tax Calculator</h2>
+                    <p class="text-xs text-slate-500">ITA 2025 Section 202 (Default New Tax Regime Only — No Old Regime Comparison)</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-tata-sky text-tata-navy text-xs font-bold">Sec 202</span>
+                </div>
+                <div class="space-y-2.5 text-sm">
+                  <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Gross Cash Salary</span><strong>${fmtINR(simTax.grossCashSalary)}</strong></div>
+                  <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Standard Deduction (Automatic)</span><strong class="text-emerald-700">- ${fmtINR(simTax.stdDeduction)}</strong></div>
+                  <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Taxable Income</span><strong class="text-tata-deep">${fmtINR(simTax.taxableIncome)}</strong></div>
+                  <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Slab Tax (0% to 30%)</span><span>${fmtINR(simTax.slabTax)}</span></div>
+                  <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Section 156 (87A) Rebate / Marginal Relief</span><span class="text-emerald-700">- ${fmtINR(simTax.rebate + simTax.marginalRelief)}</span></div>
+                  <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Surcharge + 4% Health &amp; Education Cess</span><span>${fmtINR(simTax.surcharge + simTax.cess)}</span></div>
+                  <div class="flex justify-between py-2.5 bg-tata-sky/60 px-3 rounded-xl font-bold text-tata-deep">
+                    <span>Total Annual Tax Liability</span>
+                    <span>${fmtINR(simTax.totalAnnualTax)} (${fmtPct(simTax.effectiveTaxRate)})</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- New-Regime Corporate NPS Tax Saver -->
+              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
+                <div>
+                  <h3 class="font-display font-bold text-base text-tata-deep">New-Regime Tax Saving Simulator</h3>
+                  <p class="text-xs text-slate-500 mt-1">Under Section 202, legacy 80C/ELSS/HRA exemptions do not apply. Optimize tax via <strong>Employer Corporate NPS (Sec 124)</strong> up to 14% of Basic (bounded by ₹7.5L combined EPF+NPS cap).</p>
+                  <div class="mt-5">
+                    <div class="flex justify-between text-xs font-semibold mb-1.5">
+                      <span>Employer Corporate NPS (% of Basic)</span>
+                      <span class="text-tata-navy">${simNpsPct}% (${fmtINR(simTax.employerNps)}/yr)</span>
+                    </div>
+                    <input type="range" min="0" max="14" step="1" value="${simNpsPct}" oninput="appState.taxSimNpsPct=Number(this.value); render();" class="w-full" />
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-1"><span>0%</span><span>Current: ${currentNpsPct}%</span><span>Max 14%</span></div>
+                  </div>
+                </div>
+                <div class="mt-5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+                  <div class="text-xs text-emerald-800 font-semibold">Estimated Annual Tax Saved vs Current</div>
+                  <div class="font-display font-extrabold text-2xl text-emerald-700">${fmtINR(taxSaved)}</div>
+                  <div class="text-[11px] text-emerald-700">Revised Monthly Tax Burden: ${fmtINR(simTax.monthlyTax)}/mo</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Salary Increment Simulator -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                <div>
+                  <h3 class="font-display font-bold text-base text-tata-deep">Salary Increment &amp; Affordability Simulator</h3>
+                  <p class="text-xs text-slate-500">Model annual appraisal increments and see exact marginal tax drag &amp; new SIP capacity.</p>
+                </div>
+                <div class="flex gap-2">
+                  ${[5, 10, 15, 20].map(p => `
+                    <button onclick="appState.taxSimIncrementPct=${p}; render();" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${appState.taxSimIncrementPct === p ? 'bg-tata-navy text-white border-tata-navy' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">+${p}%</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="mb-5">
+                <input type="range" min="0" max="35" step="1" value="${appState.taxSimIncrementPct}" oninput="appState.taxSimIncrementPct=Number(this.value); render();" class="w-full" />
+              </div>
+              <div class="grid sm:grid-cols-4 gap-4">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-[11px] text-slate-500">Revised Annual CTC (+${appState.taxSimIncrementPct}%)</div>
+                  <div class="font-display font-bold text-lg text-tata-deep mt-1">${fmtINR(incComp.ctc)}</div>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-[11px] text-slate-500">Incremental Tax Drag / Yr</div>
+                  <div class="font-display font-bold text-lg text-rose-700 mt-1">+ ${fmtINR(incTax.totalAnnualTax - tax.totalAnnualTax)}</div>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-[11px] text-slate-500">Revised Monthly Take-Home</div>
+                  <div class="font-display font-bold text-lg text-tata-teal mt-1">${fmtINR(incTax.monthlyTakeHome)}</div>
+                  <div class="text-[11px] text-emerald-700">+${fmtINR(monthlyTakeHomeGain)}/mo</div>
+                </div>
+                <div class="p-4 rounded-xl bg-tata-sky/60 border border-blue-200">
+                  <div class="text-[11px] text-tata-navy font-semibold">Additional Monthly SIP Capacity</div>
+                  <div class="font-display font-bold text-lg text-tata-navy mt-1">+ ${fmtINR(Math.round(monthlyTakeHomeGain * 0.35))}</div>
+                  <div class="text-[11px] text-slate-600">At 35% of incremental net pay</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'esop') {
+        const selectedGrant = grants.find(g => g.grantId === appState.esopSelectedGrantId) || grants[0];
+        if (!selectedGrant) {
+          return `<div class="bg-white rounded-2xl p-8 border border-slate-200 text-center text-sm text-slate-500">No ESOP grants allocated to your profile yet.</div>`;
+        }
+        const maxEx = Math.max(1, selectedGrant.vestedOptions - selectedGrant.exercisedOptions);
+        const qty = Math.min(appState.esopExerciseQty, maxEx);
+        const sim = calculateESOPSimulation(selectedGrant, qty, appState.esopExerciseFmv, appState.esopExitPrice, appState.esopHoldingMonths, appState.esopScenario, tax.marginalSlabWithCess);
+
+        return `
+          <div class="space-y-6">
+            <!-- SEBI PIT Compliance Banner -->
+            <div class="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${db.meta.pitTradingWindow === 'OPEN' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}">
+              <div class="text-xs">
+                <strong class="uppercase tracking-wider">SEBI PIT Compliance Notice (${db.meta.tickerNSE} / BSE: ${db.meta.tickerBSE}):</strong>
+                Trading Window is currently <strong>${db.meta.pitTradingWindow}</strong>. Designated Persons must obtain pre-clearance before exercising/selling listed shares.
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-bold shrink-0 ${db.meta.pitTradingWindow === 'OPEN' ? 'bg-emerald-700 text-white' : 'bg-rose-700 text-white'}">Window: ${db.meta.pitTradingWindow}</span>
+            </div>
+
+            <!-- Grants & Vesting Tracker -->
+            <div class="grid md:grid-cols-2 gap-4">
+              ${grants.map(g => {
+                const vestPct = Math.round((g.vestedOptions / Math.max(1, g.totalOptions)) * 100);
+                const isSelected = g.grantId === selectedGrant.grantId;
+                const underwater = refPrice <= g.exercisePrice;
+                return `
+                  <div onclick="appState.esopSelectedGrantId='${g.grantId}'; appState.esopExerciseQty=Math.min(200, ${g.vestedOptions}); render();"
+                    class="cursor-pointer bg-white rounded-2xl p-5 border-2 transition ${isSelected ? 'border-tata-navy shadow-md' : 'border-slate-200 hover:border-slate-300'}">
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="font-display font-bold text-sm text-tata-deep">${g.grantId}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${underwater ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${underwater ? 'Underwater vs ₹'+refPrice : 'In-the-Money'}</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-xs my-3">
+                      <div><div class="text-slate-400">Granted</div><div class="font-bold">${g.totalOptions}</div></div>
+                      <div><div class="text-slate-400">Vested</div><div class="font-bold text-tata-teal">${g.vestedOptions}</div></div>
+                      <div><div class="text-slate-400">Strike Price</div><div class="font-bold">₹${g.exercisePrice}</div></div>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div class="h-full bg-tata-navy rounded-full" style="width:${vestPct}%"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] text-slate-500 mt-1.5">
+                      <span>${vestPct}% Vested</span>
+                      <span>Expiry: ${g.expiryDate}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Underwater Guardrail -->
+            ${sim.isUnderwater ? `
+              <div class="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">
+                ⚠️ <strong>Underwater Option Guardrail:</strong> The Exercise Date FMV (₹${appState.esopExerciseFmv}) is at or below the Strike Price (₹${selectedGrant.exercisePrice}) for <strong>${selectedGrant.grantId}</strong>. Exercising now destroys value—consider deferring exercise until TATACAP trades above strike.
+              </div>
+            ` : ''}
+
+            <!-- Exercise, Liquidity & Returns Calculator -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs grid lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-5 space-y-4">
+                <h3 class="font-display font-bold text-base text-tata-deep">Exercise &amp; Liquidity Simulator</h3>
+                <div>
+                  <div class="flex justify-between text-xs font-semibold mb-1"><span>Options to Exercise (Max ${maxEx})</span><span>${qty} options</span></div>
+                  <input type="range" min="1" max="${maxEx}" value="${qty}" oninput="appState.esopExerciseQty=Number(this.value); render();" class="w-full" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Rule 3(8) Exercise FMV (₹)</label>
+                    <input type="number" step="0.5" value="${appState.esopExerciseFmv}" onchange="appState.esopExerciseFmv=Number(this.value); render();" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Expected Exit Price (₹)</label>
+                    <input type="number" step="1" value="${appState.esopExitPrice}" onchange="appState.esopExitPrice=Number(this.value); render();" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Stage 1 Funding Mode</label>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button onclick="appState.esopFundingMode='cash'; render();" class="py-2 rounded-xl text-xs font-semibold border ${appState.esopFundingMode==='cash' ? 'bg-tata-navy text-white border-tata-navy' : 'bg-white text-slate-600 border-slate-300'}">Upfront Cash / Salary</button>
+                    <button onclick="appState.esopFundingMode='sell_to_cover'; render();" class="py-2 rounded-xl text-xs font-semibold border ${appState.esopFundingMode==='sell_to_cover' ? 'bg-tata-navy text-white border-tata-navy' : 'bg-white text-slate-600 border-slate-300'}">Sell-to-Cover</button>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Stage 2 Liquidity Scenario</label>
+                  <select onchange="appState.esopScenario=this.value; render();" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    <option value="open_market" ${appState.esopScenario==='open_market'?'selected':''}>Open-Market Listed Sale (NSE/BSE)</option>
+                    <option value="buyback" ${appState.esopScenario==='buyback'?'selected':''}>Company Buyback (Post-Apr 2026 Capital Gains Rule)</option>
+                    <option value="stress_test" ${appState.esopScenario==='stress_test'?'selected':''}>Share Price Appreciation / Decline Stress Test</option>
+                  </select>
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs font-semibold mb-1"><span>Post-Allotment Holding Period</span><span>${appState.esopHoldingMonths} months (${appState.esopHoldingMonths <= 12 ? 'STCG' : 'LTCG'})</span></div>
+                  <input type="range" min="1" max="48" value="${appState.esopHoldingMonths}" oninput="appState.esopHoldingMonths=Number(this.value); render();" class="w-full" />
+                </div>
+              </div>
+
+              <div class="lg:col-span-7 space-y-4">
+                <div class="grid sm:grid-cols-2 gap-4">
+                  <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                    <div class="font-bold text-tata-navy uppercase text-[11px]">Stage 1: Exercise &amp; Perquisite TDS</div>
+                    <div class="flex justify-between"><span>Exercise Cost (Strike × N)</span><strong>${fmtINR(sim.exerciseCost)}</strong></div>
+                    <div class="flex justify-between"><span>Taxable Perquisite (Sec 17(1)(d))</span><strong>${fmtINR(sim.totalPerquisite)}</strong></div>
+                    <div class="flex justify-between"><span>Immediate Payroll TDS (Sec 392)</span><strong class="text-rose-700">${fmtINR(sim.stage1Tds)}</strong></div>
+                    <div class="flex justify-between pt-1.5 border-t border-slate-200 font-bold"><span>Total Cash Outlay</span><span>${fmtINR(sim.totalCashOutlay)}</span></div>
+                    ${appState.esopFundingMode === 'sell_to_cover' ? `<div class="text-[11px] text-tata-cobalt pt-1">Sell-to-Cover: Sell ${sim.sharesToSellForCover} shares, retain ${sim.netSharesRetained} shares.</div>` : ''}
+                  </div>
+
+                  <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                    <div class="font-bold text-tata-teal uppercase text-[11px]">Stage 2: Liquidity &amp; Capital Gains</div>
+                    <div class="flex justify-between"><span>Gross Sale Proceeds</span><strong>${fmtINR(sim.grossSaleProceeds)}</strong></div>
+                    <div class="flex justify-between"><span>Capital Gain (Exit − FMV)</span><strong>${fmtINR(sim.capitalGain)}</strong></div>
+                    <div class="flex justify-between"><span>Tax Regime</span><span class="text-right font-medium">${sim.cgType}</span></div>
+                    <div class="flex justify-between pt-1.5 border-t border-slate-200 font-bold"><span>Stage 2 Capital Gains Tax</span><span class="text-rose-700">${fmtINR(sim.stage2Tax)}</span></div>
+                  </div>
+                </div>
+
+                <!-- ESOP Returns Calculator Output -->
+                <div class="p-5 rounded-2xl bg-tata-deep text-white grid sm:grid-cols-3 gap-4">
+                  <div>
+                    <div class="text-[11px] text-sky-200">Net Post-Tax Profit</div>
+                    <div class="font-display font-extrabold text-xl mt-0.5 ${sim.netPostTaxProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtINR(sim.netPostTaxProfit)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] text-sky-200">Absolute Post-Tax ROI</div>
+                    <div class="font-display font-extrabold text-xl mt-0.5">${fmtPct(sim.roiPct)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] text-sky-200">Annualized Post-Tax Return</div>
+                    <div class="font-display font-extrabold text-xl mt-0.5 text-sky-300">${fmtPct(sim.annualizedReturnPct)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'goals') {
+        const esopMonthlyBridge = appState.goalIncludeEsopBridge ? Math.round((vestedValue * 0.65) / 60) : 0;
+        const effectiveSipCap = sipCapacity + esopMonthlyBridge;
+
+        return `
+          <div class="space-y-6">
+            <!-- Capacity & ESOP Bridge -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs grid lg:grid-cols-12 gap-6 items-center">
+              <div class="lg:col-span-7 space-y-3">
+                <h2 class="font-display font-bold text-base text-tata-deep">Salary-Derived Investment Capacity</h2>
+                <div>
+                  <div class="flex justify-between text-xs font-semibold mb-1">
+                    <span>Monthly Take-Home Contribution %</span>
+                    <span class="text-tata-navy">${appState.goalContribPct}% of ${fmtINR(tax.monthlyTakeHome)}</span>
+                  </div>
+                  <input type="range" min="5" max="45" value="${appState.goalContribPct}" oninput="appState.goalContribPct=Number(this.value); render();" class="w-full" />
+                </div>
+                <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input type="checkbox" ${appState.goalIncludeEsopBridge ? 'checked' : ''} onchange="appState.goalIncludeEsopBridge=this.checked; render();" class="rounded text-tata-navy" />
+                  <span>Enable <strong>ESOP Cash-Flow Bridge</strong> (spread projected net vested ESOP value over 5 yrs: +${fmtINR(Math.round((vestedValue*0.65)/60))}/mo)</span>
+                </label>
+              </div>
+              <div class="lg:col-span-5 p-5 rounded-2xl bg-tata-sky/70 border border-blue-200 text-center">
+                <div class="text-xs font-semibold text-tata-navy">Monthly Investment Capacity</div>
+                <div class="font-display font-extrabold text-3xl text-tata-deep mt-1">${fmtINR(effectiveSipCap)}</div>
+                <div class="text-[11px] text-slate-600 mt-1">Derived strictly from Tata Capital compensation</div>
+              </div>
+            </div>
+
+            <!-- Add Generic Goal Form & List -->
+            <div class="grid lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+                <h3 class="font-display font-bold text-base text-tata-deep mb-3">Add Generic Financial Goal</h3>
+                <form onsubmit="handleAddGoal(event)" class="space-y-3.5 text-sm">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Generic Goal Template</label>
+                    <select id="goal-type" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                      <option>Emergency Fund</option>
+                      <option>Home Down Payment</option>
+                      <option>Vehicle Purchase</option>
+                      <option>Child / Higher Education</option>
+                      <option>Retirement</option>
+                      <option>General Wealth Creation</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Goal Title</label>
+                    <input id="goal-name" type="text" required placeholder="e.g., Family Home Down Payment" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Today's Cost (₹)</label>
+                      <input id="goal-amount" type="number" min="50000" step="10000" required value="1500000" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Horizon (Years)</label>
+                      <input id="goal-years" type="number" min="1" max="35" required value="5" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Inflation (%)</label>
+                      <input id="goal-infl" type="number" step="0.5" value="6" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Priority</label>
+                      <select id="goal-priority" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                        <option>High</option><option>Medium</option><option>Low</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button type="submit" class="w-full py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold text-sm">Save Goal &amp; Compute SIP</button>
+                </form>
+              </div>
+
+              <div class="lg:col-span-7 space-y-4">
+                ${(user.goals || []).map(g => {
+                  const calc = calculateGoalSIP(g.targetAmount, g.years, g.inflation, g.expectedReturn);
+                  return `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                      <div class="flex items-start justify-between gap-2">
+                        <div>
+                          <span class="px-2 py-0.5 rounded bg-tata-sky text-tata-navy text-[10px] font-bold uppercase">${g.type}</span>
+                          <h4 class="font-display font-bold text-base text-tata-deep mt-1">${g.name}</h4>
+                        </div>
+                        <button onclick="handleDeleteGoal('${g.id}')" class="text-xs text-rose-600 hover:underline font-semibold">Delete</button>
+                      </div>
+                      <div class="grid sm:grid-cols-3 gap-3 mt-4 text-xs">
+                        <div class="p-3 rounded-xl bg-slate-50"><div class="text-slate-500">Inflation-Adj. Target (${g.years}y)</div><div class="font-bold text-sm text-tata-deep mt-0.5">${fmtINR(calc.inflationAdjustedFV)}</div></div>
+                        <div class="p-3 rounded-xl bg-emerald-50"><div class="text-emerald-700">Required Monthly SIP</div><div class="font-bold text-sm text-emerald-800 mt-0.5">${fmtINR(calc.requiredSip)}/mo</div></div>
+                        <div class="p-3 rounded-xl bg-slate-50"><div class="text-slate-500">Tata MF Category</div><div class="font-bold text-xs text-tata-navy mt-0.5">${g.recommendedCategory}</div></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'mf') {
+        const funds = db.tataMutualFunds;
+        const selectedFund = funds.find(f => f.id === appState.mfSelectedId) || funds[0];
+        const baseDefault = getCappedDefaultReturn(selectedFund);
+        const erDiff = appState.mfPlanType === 'Regular' ? (selectedFund.regularER - selectedFund.directER) : 0;
+        const effectiveReturn = Math.max(2, Number((baseDefault - erDiff + appState.mfReturnAdjust).toFixed(2)));
+        const n = appState.mfTenureYears * 12;
+        const r = (effectiveReturn / 100) / 12;
+        let estCorpus = 0;
+        let invested = 0;
+        if (appState.mfMode === 'SIP') {
+          invested = appState.mfAmount * n;
+          estCorpus = Math.round(appState.mfAmount * (((Math.pow(1 + r, n) - 1) / r) * (1 + r)));
+        } else {
+          invested = appState.mfAmount;
+          estCorpus = Math.round(appState.mfAmount * Math.pow(1 + effectiveReturn / 100, appState.mfTenureYears));
+        }
+        const wealthGain = Math.max(0, estCorpus - invested);
+
+        return `
+          <div class="space-y-6">
+            <!-- Privacy-Safe Risk Profiler -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 class="font-display font-bold text-base text-tata-deep">Privacy-Safe Risk Profiler</h2>
+                  <p class="text-xs text-slate-500">Evaluates horizon &amp; drawdown tolerance only — ZERO personal wealth or bank questions.</p>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-tata-navy text-white text-xs font-bold">Current Profile: ${user.riskProfile || 'Moderate'}</span>
+              </div>
+              <form onsubmit="handleSaveRiskProfile(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">1. Primary Goal Horizon</label>
+                  <select id="rp-q1" class="w-full px-2.5 py-2 rounded-xl border border-slate-300">
+                    <option value="1">0–3 Years</option><option value="2" selected>3–7 Years</option><option value="3">7+ Years</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">2. 15% Market Dip Reaction</label>
+                  <select id="rp-q2" class="w-full px-2.5 py-2 rounded-xl border border-slate-300">
+                    <option value="1">Exit immediately</option><option value="2" selected>Stay invested</option><option value="3">Increase SIP</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">3. Income Stability</label>
+                  <select id="rp-q3" class="w-full px-2.5 py-2 rounded-xl border border-slate-300">
+                    <option value="1">Variable-heavy</option><option value="2" selected>Stable salaried</option><option value="3">High growth career</option>
+                  </select>
+                </div>
+                <div class="flex items-end">
+                  <button type="submit" class="w-full py-2 rounded-xl bg-tata-cobalt hover:bg-tata-navy text-white font-semibold">Update Risk Profile</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Tata Mutual Fund Return Estimator -->
+            <div class="grid lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-display font-bold text-base text-tata-deep">Tata Mutual Fund Return Estimator</h3>
+                  <span class="text-[11px] text-slate-500">Data as of ${db.meta.mfAsOfDate}</span>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Select Curated Tata Mutual Fund</label>
+                  <select onchange="appState.mfSelectedId=this.value; appState.mfReturnAdjust=0; render();" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-medium">
+                    ${funds.map(f => `<option value="${f.id}" ${f.id===selectedFund.id?'selected':''}>${f.name} (${f.category} • ${f.horizon})</option>`).join('')}
+                  </select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Plan Type (Expense Ratio)</label>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button onclick="appState.mfPlanType='Direct'; render();" class="py-2 rounded-xl text-xs font-semibold border ${appState.mfPlanType==='Direct'?'bg-tata-navy text-white border-tata-navy':'border-slate-300 text-slate-600'}">Direct (${selectedFund.directER}%)</button>
+                      <button onclick="appState.mfPlanType='Regular'; render();" class="py-2 rounded-xl text-xs font-semibold border ${appState.mfPlanType==='Regular'?'bg-tata-navy text-white border-tata-navy':'border-slate-300 text-slate-600'}">Regular (${selectedFund.regularER}%)</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Investment Mode</label>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button onclick="appState.mfMode='SIP'; render();" class="py-2 rounded-xl text-xs font-semibold border ${appState.mfMode==='SIP'?'bg-tata-teal text-white border-tata-teal':'border-slate-300 text-slate-600'}">Monthly SIP</button>
+                      <button onclick="appState.mfMode='Lumpsum'; render();" class="py-2 rounded-xl text-xs font-semibold border ${appState.mfMode==='Lumpsum'?'bg-tata-teal text-white border-tata-teal':'border-slate-300 text-slate-600'}">Lumpsum</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">${appState.mfMode === 'SIP' ? 'Monthly SIP Amount (₹)' : 'Lumpsum Amount (₹)'}</label>
+                    <input type="number" min="500" step="500" value="${appState.mfAmount}" onchange="appState.mfAmount=Number(this.value); render();" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tenure (Years)</label>
+                    <input type="number" min="1" max="30" value="${appState.mfTenureYears}" onchange="appState.mfTenureYears=Number(this.value); render();" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs font-semibold mb-1">
+                    <span>Expected Return (Capped Multi-Year Default: ${baseDefault}%)</span>
+                    <span class="text-tata-navy">${effectiveReturn}% p.a.</span>
+                  </div>
+                  <input type="range" min="-3" max="3" step="0.5" value="${appState.mfReturnAdjust}" oninput="appState.mfReturnAdjust=Number(this.value); render();" class="w-full" />
+                  <div class="text-[11px] text-slate-500 mt-1">Raw Historical CAGR — 1Y: ${selectedFund.r1y}% | 3Y: ${selectedFund.r3y}% | 5Y: ${selectedFund.r5y}% | 10Y: ${selectedFund.r10y ?? 'N/A'}%</div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
+                <div>
+                  <h3 class="font-display font-bold text-base text-tata-deep mb-4">Illustrative Projection (${selectedFund.name})</h3>
+                  <div class="grid grid-cols-3 gap-3 text-center">
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <div class="text-[11px] text-slate-500">Total Invested</div>
+                      <div class="font-display font-bold text-base text-slate-800 mt-1">${fmtINR(invested)}</div>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <div class="text-[11px] text-emerald-700">Est. Wealth Gain</div>
+                      <div class="font-display font-bold text-base text-emerald-800 mt-1">${fmtINR(wealthGain)}</div>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-tata-sky border border-blue-200">
+                      <div class="text-[11px] text-tata-navy">Projected Corpus</div>
+                      <div class="font-display font-extrabold text-base text-tata-deep mt-1">${fmtINR(estCorpus)}</div>
+                    </div>
+                  </div>
+                  <div class="mt-5">
+                    ${renderDonutSVG([
+                      { value: invested, color: '#003B73' },
+                      { value: wealthGain, color: '#0F766E' }
+                    ], 'Corpus', fmtINR(estCorpus))}
+                  </div>
+                </div>
+                <div class="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                  <strong>Regulatory Disclaimer:</strong> Illustrative educational simulation only — NOT SEBI-registered investment advice. Tata Asset Management Pvt. Ltd. is a Tata Group affiliate. Mutual fund investments are subject to market risks and SEBI PIT compliance for Designated Persons.
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'queries') {
+        const myTickets = db.tickets.filter(t => t.employeeId === user.id);
+        return `
+          <div class="grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <h3 class="font-display font-bold text-base text-tata-deep mb-3">Raise a Category-Routed Query</h3>
+              <form onsubmit="handleCreateTicket(event)" class="space-y-3.5 text-sm">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Route To Team</label>
+                  <select id="tkt-cat" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                    <option value="HR">HR — Master Data / Access</option>
+                    <option value="C&B">C&amp;B — CTC Structure / ESOP Grants</option>
+                    <option value="Payroll & Tax">Payroll &amp; Tax — TDS / Payslip</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
+                  <input id="tkt-subj" type="text" required placeholder="Brief summary of your query" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Details</label>
+                  <textarea id="tkt-msg" rows="3" required placeholder="Describe your question..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold">Submit Query</button>
+              </form>
+            </div>
+            <div class="lg:col-span-7 space-y-3">
+              <h3 class="font-display font-bold text-base text-tata-deep">My Helpdesk Tickets (${myTickets.length})</h3>
+              ${myTickets.map(t => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                  <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="font-bold text-tata-navy">${t.id} • Routed to ${t.category}</span>
+                    <span class="px-2 py-0.5 rounded-full font-bold ${t.status==='RESOLVED'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800'}">${t.status}</span>
+                  </div>
+                  <div class="font-semibold text-sm text-tata-deep">${t.subject}</div>
+                  <p class="text-xs text-slate-600 mt-1">${t.message}</p>
+                  ${t.reply ? `<div class="mt-2.5 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900"><strong>Team Response:</strong> ${t.reply}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+      return '';
+    }
+
+    // Employee Actions
+    function handleAddGoal(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const user = getSessionUser(db);
+      if (!user) return;
+      const type = document.getElementById('goal-type').value;
+      const name = document.getElementById('goal-name').value.trim();
+      const targetAmount = Number(document.getElementById('goal-amount').value);
+      const years = Number(document.getElementById('goal-years').value);
+      const inflation = Number(document.getElementById('goal-infl').value);
+      const priority = document.getElementById('goal-priority').value;
+
+      let recommendedCategory = 'Liquid / Ultra Short Duration';
+      let expectedReturn = 6.8;
+      if (years > 10) { recommendedCategory = 'Nifty 50 Index / Flexi Cap'; expectedReturn = 12.0; }
+      else if (years >= 5) { recommendedCategory = 'Large & Mid Cap / Value'; expectedReturn = 11.5; }
+      else if (years >= 3) { recommendedCategory = 'Balanced Advantage / Multi Asset'; expectedReturn = 9.5; }
+
+      user.goals = user.goals || [];
+      user.goals.push({ id: 'G-' + Math.floor(100 + Math.random() * 900), type, name, targetAmount, years, inflation, expectedReturn, priority, recommendedCategory });
+      saveDB(db);
+      showToast(`Goal "${name}" added and saved to your profile.`, 'success');
+      render();
+    }
+
+    function handleDeleteGoal(goalId) {
+      const db = loadDB();
+      const user = getSessionUser(db);
+      if (!user) return;
+      user.goals = (user.goals || []).filter(g => g.id !== goalId);
+      saveDB(db);
+      showToast('Goal removed.', 'info');
+      render();
+    }
+
+    function handleSaveRiskProfile(e) {
+      e.preventDefault();
+      const score = Number(document.getElementById('rp-q1').value) + Number(document.getElementById('rp-q2').value) + Number(document.getElementById('rp-q3').value);
+      const profile = score <= 4 ? 'Conservative' : (score <= 7 ? 'Moderate' : 'Aggressive');
+      const db = loadDB();
+      const user = getSessionUser(db);
+      user.riskProfile = profile;
+      saveDB(db);
+      showToast(`Risk profile updated to ${profile}.`, 'success');
+      render();
+    }
+
+    function handleCreateTicket(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const user = getSessionUser(db);
+      const category = document.getElementById('tkt-cat').value;
+      const subject = document.getElementById('tkt-subj').value.trim();
+      const message = document.getElementById('tkt-msg').value.trim();
+      const now = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' IST';
+      db.tickets.unshift({ id: 'TKT-' + Math.floor(500 + Math.random() * 499), employeeId: user.id, employeeName: user.name, category, subject, message, status: 'OPEN', createdAt: now, reply: '' });
+      addAuditLog(db, user.name, user.role, 'TICKET_CREATED', `Routed query to ${category}: ${subject}`);
+      saveDB(db);
+      showToast(`Query submitted and routed to ${category}.`, 'success');
+      render();
+    }
+
+    /*************************************************************************
+     * 9. ROLE 2: HR MODULE (k-Anonymity n>=15, Master Upload, Offboarding)
+     *************************************************************************/
+    function renderHRModule(db, user, tab) {
+      const employees = db.users.filter(u => u.role === 'Employee');
+
+      if (tab === 'dashboard') {
+        return `
+          <div class="space-y-6">
+            <div class="p-4 rounded-2xl bg-tata-sky border border-blue-200 text-xs text-tata-deep flex items-center justify-between">
+              <span><strong>Privacy Firewall Active:</strong> Financial Wellness Analytics enforce database-level <strong>k-anonymity (n ≥ 15)</strong>. Departments with fewer than 15 employees are automatically suppressed.</span>
+              <span class="font-bold text-tata-navy shrink-0">Zero Individual Data Exposed</span>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <h2 class="font-display font-bold text-base text-tata-deep mb-4">Department-Wise Headcount &amp; Anonymized Wellness Analytics</h2>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead>
+                    <tr class="text-left text-xs text-slate-500 border-b">
+                      <th class="pb-2.5">Department</th>
+                      <th class="pb-2.5">Headcount</th>
+                      <th class="pb-2.5">Active Goal Planners</th>
+                      <th class="pb-2.5">Corp. NPS Adoption</th>
+                      <th class="pb-2.5">Avg. SIP Capacity Ratio</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${db.departmentCohorts.map(c => {
+                      const suppressed = c.headcount < 15;
+                      return `
+                        <tr>
+                          <td class="py-3 font-semibold text-tata-deep">${c.department}</td>
+                          <td class="py-3">
+                            <div class="flex items-center gap-2">
+                              <span class="font-bold w-6">${c.headcount}</span>
+                              <div class="w-24 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-tata-navy" style="width:${Math.min(100, c.headcount * 2)}%"></div></div>
+                            </div>
+                          </td>
+                          ${suppressed ? `
+                            <td colspan="3" class="py-3 text-xs text-amber-700 bg-amber-50/70 px-3 rounded-lg font-medium">
+                              🔒 Suppressed (n = ${c.headcount} &lt; 15 k-anonymity threshold)
+                            </td>
+                          ` : `
+                            <td class="py-3">${c.activePlanners} (${Math.round(c.activePlanners/c.headcount*100)}%)</td>
+                            <td class="py-3 font-semibold text-tata-teal">${c.npsAdoptionPct}%</td>
+                            <td class="py-3 font-semibold text-tata-cobalt">${c.avgSipRatioPct}% of Take-Home</td>
+                          `}
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'upload') {
+        return `
+          <div class="grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <h2 class="font-display font-bold text-base text-tata-deep mb-1">Onboard Single Employee</h2>
+              <p class="text-xs text-slate-500 mb-4">Auto-provisions account with default password <code class="font-bold text-tata-navy">Tata@123</code> and enforces First-Time Password Reset.</p>
+              <form onsubmit="handleHROnboardSingle(event)" class="space-y-3 text-sm">
+                <div class="grid grid-cols-2 gap-3">
+                  <div><label class="block text-xs font-semibold mb-1">Full Name</label><input id="hr-emp-name" required placeholder="e.g., Kabir Verma" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                  <div><label class="block text-xs font-semibold mb-1">Corporate Email</label><input id="hr-emp-email" type="email" required placeholder="kabir.verma@tatacapital.com" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div><label class="block text-xs font-semibold mb-1">Business Unit</label><select id="hr-emp-bu" class="w-full px-3 py-2 rounded-xl border border-slate-300"><option>Tata Capital Limited</option><option>Tata Capital Housing Finance</option><option>Tata Securities</option></select></div>
+                  <div><label class="block text-xs font-semibold mb-1">Department</label><input id="hr-emp-dept" required value="Digital & Technology" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div><label class="block text-xs font-semibold mb-1">Grade</label><input id="hr-emp-grade" required value="M2 - Manager" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                  <div><label class="block text-xs font-semibold mb-1">Initial Annual CTC (₹)</label><input id="hr-emp-ctc" type="number" required value="1500000" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold">Provision Employee Account</button>
+              </form>
+            </div>
+
+            <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <h2 class="font-display font-bold text-base text-tata-deep mb-1">Batch CSV Employee Master Upload</h2>
+              <p class="text-xs text-slate-500 mb-3">Paste CSV rows (<code>Name,Email,BusinessUnit,Department,Grade,CTC</code>) to provision multiple employees at once.</p>
+              <textarea id="hr-batch-csv" rows="6" class="w-full p-3 rounded-xl border border-slate-300 font-mono text-xs" placeholder="Ananya Iyer,ananya.iyer@tatacapital.com,Tata Capital Limited,Retail Credit & Risk,M2 - Manager,1650000"></textarea>
+              <button onclick="handleHRBatchUpload()" class="mt-3 w-full py-2.5 rounded-xl bg-tata-teal hover:bg-emerald-800 text-white font-semibold text-sm">Import Batch CSV</button>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'directory') {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+            <h2 class="font-display font-bold text-base text-tata-deep mb-4">Employee Directory (${employees.length})</h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead><tr class="text-left text-xs text-slate-500 border-b"><th class="pb-2">ID</th><th class="pb-2">Name &amp; Email</th><th class="pb-2">Business Unit</th><th class="pb-2">Department / Grade</th><th class="pb-2">Status</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${employees.map(e => `
+                    <tr>
+                      <td class="py-3 font-mono text-xs">${e.id}</td>
+                      <td class="py-3"><div class="font-semibold text-tata-deep">${e.name}</div><div class="text-xs text-slate-500">${e.email}</div></td>
+                      <td class="py-3 text-xs">${e.businessUnit}</td>
+                      <td class="py-3 text-xs">${e.department} • ${e.grade}</td>
+                      <td class="py-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${e.status==='ACTIVE'?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}">${e.status}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'offboarding') {
+        const activeEmps = employees.filter(e => e.status === 'ACTIVE');
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs max-w-2xl">
+            <h2 class="font-display font-bold text-base text-tata-deep mb-1">Wellness Offboarding</h2>
+            <p class="text-xs text-slate-500 mb-4">Initiates post-exit ESOP truncated exercise window (60 days), gratuity/leave encashment exemption summary, and archives Emplan access.</p>
+            <div class="space-y-4">
+              <select id="offboard-emp-id" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+                ${activeEmps.map(e => `<option value="${e.id}">${e.name} (${e.id} — ${e.department})</option>`).join('')}
+              </select>
+              <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                <div><strong>Post-Exit Wellness Preview:</strong></div>
+                <div>• Vested TATACAP ESOP Exercise Window truncated to <strong>60 days</strong> from Last Working Day.</div>
+                <div>• Unvested ESOP tranches lapse automatically under TCL Employee Welfare Trust rules.</div>
+                <div>• Account status changes to <strong>OFFBOARDED</strong> (blocks portal login immediately).</div>
+              </div>
+              <button onclick="handleHROffboard()" class="px-5 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-semibold">Execute Wellness Offboarding</button>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'notifications') {
+        return renderNotificationComposer(['Employee'], 'Send Cohort Notification to Employees');
+      }
+
+      if (tab === 'queries') {
+        return renderRoleTicketDesk(db, 'HR');
+      }
+      return '';
+    }
+
+    function handleHROnboardSingle(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const hr = getSessionUser(db);
+      const name = document.getElementById('hr-emp-name').value.trim();
+      const email = document.getElementById('hr-emp-email').value.trim().toLowerCase();
+      const businessUnit = document.getElementById('hr-emp-bu').value;
+      const department = document.getElementById('hr-emp-dept').value.trim();
+      const grade = document.getElementById('hr-emp-grade').value.trim();
+      const ctc = Number(document.getElementById('hr-emp-ctc').value);
+
+      if (db.users.some(u => u.email.toLowerCase() === email)) {
+        showToast('An account with this email already exists.', 'error');
+        return;
+      }
+      const basic = Math.round(ctc * 0.40);
+      const newEmp = {
+        id: 'EMP-TC-' + Math.floor(1050 + Math.random() * 8900),
+        name, email, password: 'Tata@123', role: 'Employee', isFirstLogin: true, status: 'ACTIVE',
+        businessUnit, department, grade, residency: 'Resident Individual', doj: new Date().toISOString().slice(0, 10), riskProfile: 'Moderate',
+        compensation: { ctc, basic, hra: Math.round(basic * 0.4), specialAllowance: Math.round(ctc * 0.30), variableBonus: Math.round(ctc * 0.08), employerEpf: Math.round(basic * 0.06), employerNps: Math.round(basic * 0.05), employeeEpf: Math.round(basic * 0.06), professionalTax: 2400, verifiedMonthlyPayslip: Math.round((ctc * 0.78) / 12), lastVerifiedMonth: 'Dec 2026' },
+        esopGrants: [], goals: []
+      };
+      db.users.push(newEmp);
+      addAuditLog(db, hr.name, 'HR', 'EMPLOYEE_ONBOARDED', `Provisioned ${name} (${email}) with default Tata@123`);
+      saveDB(db);
+      showToast(`Onboarded ${name}! Test first-time login with ${email} / Tata@123.`, 'success');
+      e.target.reset();
+      render();
+    }
+
+    function handleHRBatchUpload() {
+      const raw = document.getElementById('hr-batch-csv').value.trim();
+      if (!raw) { showToast('Paste at least one CSV line.', 'warning'); return; }
+      const db = loadDB();
+      const hr = getSessionUser(db);
+      let count = 0;
+      raw.split('\n').forEach(line => {
+        const parts = line.split(',').map(s => s.trim());
+        if (parts.length >= 6 && !db.users.some(u => u.email.toLowerCase() === parts[1].toLowerCase())) {
+          const ctc = Number(parts[5]) || 1200000;
+          const basic = Math.round(ctc * 0.40);
+          db.users.push({
+            id: 'EMP-TC-' + Math.floor(1050 + Math.random() * 8900),
+            name: parts[0], email: parts[1].toLowerCase(), password: 'Tata@123', role: 'Employee', isFirstLogin: true, status: 'ACTIVE',
+            businessUnit: parts[2], department: parts[3], grade: parts[4], residency: 'Resident Individual', doj: new Date().toISOString().slice(0, 10), riskProfile: 'Moderate',
+            compensation: { ctc, basic, hra: Math.round(basic * 0.4), specialAllowance: Math.round(ctc * 0.30), variableBonus: Math.round(ctc * 0.08), employerEpf: Math.round(basic * 0.06), employerNps: Math.round(basic * 0.05), employeeEpf: Math.round(basic * 0.06), professionalTax: 2400, verifiedMonthlyPayslip: Math.round((ctc * 0.78) / 12), lastVerifiedMonth: 'Dec 2026' },
+            esopGrants: [], goals: []
+          });
+          count++;
+        }
+      });
+      addAuditLog(db, hr.name, 'HR', 'BATCH_MASTER_UPLOAD', `Imported ${count} employees via CSV`);
+      saveDB(db);
+      showToast(`Imported ${count} employee(s) with default password Tata@123.`, 'success');
+      render();
+    }
+
+    function handleHROffboard() {
+      const empId = document.getElementById('offboard-emp-id').value;
+      const db = loadDB();
+      const hr = getSessionUser(db);
+      const emp = db.users.find(u => u.id === empId);
+      if (!emp) return;
+      emp.status = 'OFFBOARDED';
+      addAuditLog(db, hr.name, 'HR', 'WELLNESS_OFFBOARDING', `Archived ${emp.name} (${emp.id}); 60-day ESOP window triggered`);
+      saveDB(db);
+      showToast(`${emp.name} marked OFFBOARDED and login access archived.`, 'warning');
+      render();
+    }
+
+    /*************************************************************************
+     * 10. ROLE 3: C&B MODULE (MAKER)
+     *************************************************************************/
+    function renderCnBModule(db, user, tab) {
+      const employees = db.users.filter(u => u.role === 'Employee' && u.status === 'ACTIVE');
+      const pending = db.pendingApprovals.filter(a => a.status === 'PENDING_PAYROLL_VALIDATION');
+
+      if (tab === 'dashboard') {
+        const totalGranted = employees.reduce((acc, e) => acc + (e.esopGrants || []).reduce((s, g) => s + g.totalOptions, 0), 0);
+        const totalVested = employees.reduce((acc, e) => acc + (e.esopGrants || []).reduce((s, g) => s + g.vestedOptions, 0), 0);
+        return `
+          <div class="space-y-6">
+            <div class="grid sm:grid-cols-3 gap-4">
+              <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Total ESOP Pool Granted</div><div class="font-display font-extrabold text-2xl text-tata-deep mt-1">${totalGranted.toLocaleString('en-IN')} opts</div></div>
+              <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Total Vested Options</div><div class="font-display font-extrabold text-2xl text-tata-teal mt-1">${totalVested.toLocaleString('en-IN')} opts</div></div>
+              <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Pending Payroll Validation</div><div class="font-display font-extrabold text-2xl text-amber-600 mt-1">${pending.length}</div></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-6">
+              <h3 class="font-display font-bold text-base text-tata-deep mb-3">Maker-Checker Submission History</h3>
+              <div class="space-y-2.5 text-xs">
+                ${db.pendingApprovals.map(a => `
+                  <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div class="font-bold text-tata-deep">${a.id} • ${a.type} — ${a.employeeName}</div>
+                      <div class="text-slate-600">${a.summary}</div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full font-bold shrink-0 ${a.status==='PUBLISHED'?'bg-emerald-100 text-emerald-800':a.status==='REJECTED'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-800'}">${a.status}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'salary_maker') {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 max-w-2xl">
+            <h2 class="font-display font-bold text-base text-tata-deep mb-1">Salary Structure &amp; Increment Submission (Maker)</h2>
+            <p class="text-xs text-slate-500 mb-4">Submissions are staged as <code>PENDING_PAYROLL_VALIDATION</code> and do not publish to employees until Payroll &amp; Tax approves.</p>
+            <form onsubmit="handleCnBSalarySubmit(event)" class="space-y-4 text-sm">
+              <div>
+                <label class="block text-xs font-semibold mb-1">Select Employee</label>
+                <select id="cnb-sal-emp" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                  ${employees.map(e => `<option value="${e.id}">${e.name} — Current CTC: ${fmtINR(e.compensation.ctc)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-xs font-semibold mb-1">Increment %</label><input id="cnb-inc-pct" type="number" min="1" max="50" value="10" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                <div><label class="block text-xs font-semibold mb-1">Employer Corp. NPS (% Basic)</label><input id="cnb-nps-pct" type="number" min="0" max="14" value="12" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+              </div>
+              <div><label class="block text-xs font-semibold mb-1">Revision Remarks</label><input id="cnb-sal-note" required value="Annual Appraisal Revision FY 2026-27" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold">Submit to Payroll Checker Queue</button>
+            </form>
+          </div>
+        `;
+      }
+
+      if (tab === 'esop_maker') {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 max-w-2xl">
+            <h2 class="font-display font-bold text-base text-tata-deep mb-1">Issue TATACAP ESOP Allocation Grant (Maker)</h2>
+            <p class="text-xs text-slate-500 mb-4">Administered via TCL Employee Welfare Trust. Routed to Payroll &amp; Tax for validation.</p>
+            <form onsubmit="handleCnBEsopSubmit(event)" class="space-y-4 text-sm">
+              <div>
+                <label class="block text-xs font-semibold mb-1">Select Employee</label>
+                <select id="cnb-esop-emp" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                  ${employees.map(e => `<option value="${e.id}">${e.name} (${e.grade})</option>`).join('')}
+                </select>
+              </div>
+              <div class="grid grid-cols-3 gap-3">
+                <div><label class="block text-xs font-semibold mb-1">Options Granted</label><input id="cnb-esop-qty" type="number" min="50" value="500" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                <div><label class="block text-xs font-semibold mb-1">Strike Price (₹)</label><input id="cnb-esop-strike" type="number" step="0.05" value="337.50" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+                <div><label class="block text-xs font-semibold mb-1">Vesting (Years)</label><input id="cnb-esop-yrs" type="number" min="1" max="5" value="4" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+              </div>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold">Submit ESOP Grant for Validation</button>
+            </form>
+          </div>
+        `;
+      }
+
+      if (tab === 'benefits') {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 max-w-2xl space-y-4">
+            <h2 class="font-display font-bold text-base text-tata-deep">Corporate Benefits &amp; New-Regime Tax Levers</h2>
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm space-y-2">
+              <div class="flex justify-between"><span>Employer Corporate NPS Cap (ITA 2025 Sec 124)</span><strong>${db.meta.taxRules.npsMaxEmployerPct}% of Basic</strong></div>
+              <div class="flex justify-between"><span>Combined Employer Retiral Cap (EPF + NPS)</span><strong>${fmtINR(db.meta.taxRules.combinedRetiralCap)} / yr</strong></div>
+              <div class="flex justify-between"><span>Legacy 80C / HRA Administration</span><span class="text-rose-700 font-semibold">Disabled (New Regime Only)</span></div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'notifications') return renderNotificationComposer(['Employee'], 'Send C&B Update to Employees');
+      if (tab === 'queries') return renderRoleTicketDesk(db, 'C&B');
+      return '';
+    }
+
+    function handleCnBSalarySubmit(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const cnb = getSessionUser(db);
+      const empId = document.getElementById('cnb-sal-emp').value;
+      const incPct = Number(document.getElementById('cnb-inc-pct').value);
+      const npsPct = Number(document.getElementById('cnb-nps-pct').value);
+      const note = document.getElementById('cnb-sal-note').value.trim();
+      const emp = db.users.find(u => u.id === empId);
+      if (!emp) return;
+
+      const mult = 1 + incPct / 100;
+      const newBasic = Math.round(emp.compensation.basic * mult);
+      const after = {
+        ...emp.compensation,
+        ctc: Math.round(emp.compensation.ctc * mult),
+        basic: newBasic,
+        hra: Math.round(emp.compensation.hra * mult),
+        specialAllowance: Math.round(emp.compensation.specialAllowance * mult),
+        variableBonus: Math.round(emp.compensation.variableBonus * mult),
+        employerEpf: Math.round(emp.compensation.employerEpf * mult),
+        employerNps: Math.round(newBasic * (npsPct / 100)),
+        employeeEpf: Math.round(emp.compensation.employeeEpf * mult)
+      };
+
+      const id = 'APR-' + Math.floor(202600 + Math.random() * 99);
+      db.pendingApprovals.unshift({
+        id, type: 'SALARY_REVISION', employeeId: emp.id, employeeName: emp.name,
+        submittedBy: `${cnb.name} (C&B)`, submittedAt: new Date().toLocaleString('en-IN') + ' IST',
+        status: 'PENDING_PAYROLL_VALIDATION', summary: `${note} (+${incPct}% CTC, ${npsPct}% Corp. NPS)`,
+        before: { ctc: emp.compensation.ctc, basic: emp.compensation.basic, employerNps: emp.compensation.employerNps },
+        after
+      });
+      db.notifications.unshift({
+        id: 'NTF-' + Date.now(), title: `New C&B Validation Request (${id})`,
+        message: `${cnb.name} submitted a salary revision for ${emp.name}. Review in C&B Validation Queue.`,
+        sender: 'C&B Workflow', targetRoles: ['Payroll & Tax'], timestamp: 'Just now', readBy: []
+      });
+      addAuditLog(db, cnb.name, 'C&B', 'MAKER_SALARY_SUBMIT', `Staged ${id} for ${emp.name}`);
+      saveDB(db);
+      showToast(`Submitted ${id} to Payroll & Tax Validation Queue.`, 'success');
+      appState.activeTab = 'dashboard';
+      render();
+    }
+
+    function handleCnBEsopSubmit(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const cnb = getSessionUser(db);
+      const emp = db.users.find(u => u.id === document.getElementById('cnb-esop-emp').value);
+      const qty = Number(document.getElementById('cnb-esop-qty').value);
+      const strike = Number(document.getElementById('cnb-esop-strike').value);
+      const yrs = Number(document.getElementById('cnb-esop-yrs').value);
+
+      const grant = {
+        grantId: 'TCL-ESOP-2026-' + Math.floor(10 + Math.random() * 89),
+        grantDate: new Date().toISOString().slice(0, 10),
+        totalOptions: qty, vestedOptions: 0, exercisedOptions: 0, exercisePrice: strike,
+        vestingSchedule: `${Math.round(100/yrs)}% Annual over ${yrs} Years`,
+        nextVestDate: '2027-12-07', expiryDate: '2034-12-07'
+      };
+      const id = 'APR-' + Math.floor(202600 + Math.random() * 99);
+      db.pendingApprovals.unshift({
+        id, type: 'ESOP_GRANT', employeeId: emp.id, employeeName: emp.name,
+        submittedBy: `${cnb.name} (C&B)`, submittedAt: new Date().toLocaleString('en-IN') + ' IST',
+        status: 'PENDING_PAYROLL_VALIDATION', summary: `New Grant ${grant.grantId}: ${qty} TATACAP options @ ₹${strike}`,
+        grantData: grant
+      });
+      addAuditLog(db, cnb.name, 'C&B', 'MAKER_ESOP_SUBMIT', `Staged ESOP grant ${grant.grantId} for ${emp.name}`);
+      saveDB(db);
+      showToast(`ESOP grant submitted to Payroll Checker Queue.`, 'success');
+      appState.activeTab = 'dashboard';
+      render();
+    }
+
+    /*************************************************************************
+     * 11. ROLE 4: PAYROLL & TAX MODULE (CHECKER)
+     *************************************************************************/
+    function renderPayrollModule(db, user, tab) {
+      const pending = db.pendingApprovals.filter(a => a.status === 'PENDING_PAYROLL_VALIDATION');
+      const employees = db.users.filter(u => u.role === 'Employee' && u.status === 'ACTIVE');
+
+      if (tab === 'dashboard') {
+        return `
+          <div class="grid sm:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Pending C&amp;B Validations</div><div class="font-display font-extrabold text-2xl text-amber-600 mt-1">${pending.length}</div></div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Verified Payslip Baselines</div><div class="font-display font-extrabold text-2xl text-tata-teal mt-1">${employees.length}</div></div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Tax &amp; TDS Records Logged</div><div class="font-display font-extrabold text-2xl text-tata-navy mt-1">${db.tdsRecords.length}</div></div>
+          </div>
+        `;
+      }
+
+      if (tab === 'validation') {
+        return `
+          <div class="space-y-4">
+            <h2 class="font-display font-bold text-base text-tata-deep">C&amp;B Data Validation Queue (Checker)</h2>
+            ${pending.length === 0 ? `<div class="bg-white rounded-2xl p-8 border border-slate-200 text-center text-sm text-slate-500">All C&amp;B submissions have been validated.</div>` : pending.map(a => `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">${a.type}</span>
+                    <h3 class="font-display font-bold text-base text-tata-deep mt-1">${a.employeeName} (${a.id})</h3>
+                    <div class="text-xs text-slate-500">${a.summary} • By ${a.submittedBy}</div>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="handlePayrollDecision('${a.id}', 'PUBLISHED')" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">Approve &amp; Publish</button>
+                    <button onclick="handlePayrollDecision('${a.id}', 'REJECTED')" class="px-4 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-semibold">Reject</button>
+                  </div>
+                </div>
+                ${a.type === 'SALARY_REVISION' ? `
+                  <div class="grid sm:grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <div><strong>Before:</strong> CTC ${fmtINR(a.before.ctc)} | Basic ${fmtINR(a.before.basic)} | NPS ${fmtINR(a.before.employerNps)}</div>
+                    <div class="text-emerald-800"><strong>After:</strong> CTC ${fmtINR(a.after.ctc)} | Basic ${fmtINR(a.after.basic)} | NPS ${fmtINR(a.after.employerNps)}</div>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      if (tab === 'reconcile') {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+            <h2 class="font-display font-bold text-base text-tata-deep mb-4">Take-Home vs. Monthly Payslip Reconciliation</h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead><tr class="text-left text-xs text-slate-500 border-b"><th class="pb-2">Employee</th><th class="pb-2">Emplan Est. Take-Home</th><th class="pb-2">Verified Payslip</th><th class="pb-2">Update Payslip Snapshot</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${employees.map(e => {
+                    const t = calculateTY2627Tax(e.compensation);
+                    return `
+                      <tr>
+                        <td class="py-3 font-semibold">${e.name}</td>
+                        <td class="py-3 text-tata-teal font-semibold">${fmtINR(t.monthlyTakeHome)}</td>
+                        <td class="py-3 font-bold">${fmtINR(e.compensation.verifiedMonthlyPayslip)}</td>
+                        <td class="py-3">
+                          <div class="flex gap-2">
+                            <input id="ps-${e.id}" type="number" value="${e.compensation.verifiedMonthlyPayslip}" class="w-28 px-2.5 py-1 rounded-lg border border-slate-300 text-xs" />
+                            <button onclick="handleUpdatePayslip('${e.id}')" class="px-3 py-1 rounded-lg bg-tata-navy text-white text-xs font-semibold">Verify</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'tds') {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+            <h2 class="font-display font-bold text-base text-tata-deep mb-4">New-Regime Tax Declarations &amp; ESOP Form 12BA TDS</h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead><tr class="text-left text-xs text-slate-500 border-b"><th class="pb-2">Ref ID</th><th class="pb-2">Employee</th><th class="pb-2">Declaration / TDS Type</th><th class="pb-2">Amount</th><th class="pb-2">Status</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${db.tdsRecords.map(r => `
+                    <tr>
+                      <td class="py-3 font-mono text-xs">${r.id}</td>
+                      <td class="py-3 font-semibold">${r.employeeName}</td>
+                      <td class="py-3 text-xs">${r.type}</td>
+                      <td class="py-3 font-bold">${fmtINR(r.amount)}</td>
+                      <td class="py-3"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">${r.status}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'queries') return renderRoleTicketDesk(db, 'Payroll & Tax');
+      return '';
+    }
+
+    function handlePayrollDecision(aprId, decision) {
+      const db = loadDB();
+      const pay = getSessionUser(db);
+      const apr = db.pendingApprovals.find(a => a.id === aprId);
+      if (!apr) return;
+      apr.status = decision;
+
+      if (decision === 'PUBLISHED') {
+        const emp = db.users.find(u => u.id === apr.employeeId);
+        if (emp) {
+          if (apr.type === 'SALARY_REVISION') {
+            emp.compensation = { ...emp.compensation, ...apr.after };
+          } else if (apr.type === 'ESOP_GRANT') {
+            emp.esopGrants = emp.esopGrants || [];
+            emp.esopGrants.push(apr.grantData);
+          }
+          db.notifications.unshift({
+            id: 'NTF-' + Date.now(),
+            title: `Published: ${apr.type === 'SALARY_REVISION' ? 'Updated Salary Structure' : 'New TATACAP ESOP Grant'}`,
+            message: `Payroll & Tax has validated and published your update (${apr.summary}). View it now in your dashboard.`,
+            sender: `${pay.name} (Payroll & Tax)`,
+            targetRoles: ['Employee'],
+            timestamp: 'Just now',
+            readBy: []
+          });
+        }
+      }
+      addAuditLog(db, pay.name, 'Payroll & Tax', `CHECKER_${decision}`, `${decision} ${apr.id} for ${apr.employeeName}`);
+      saveDB(db);
+      showToast(`${apr.id} marked ${decision}.`, decision === 'PUBLISHED' ? 'success' : 'warning');
+      render();
+    }
+
+    function handleUpdatePayslip(empId) {
+      const db = loadDB();
+      const pay = getSessionUser(db);
+      const val = Number(document.getElementById('ps-' + empId).value);
+      const emp = db.users.find(u => u.id === empId);
+      if (!emp) return;
+      emp.compensation.verifiedMonthlyPayslip = val;
+      emp.compensation.lastVerifiedMonth = 'Dec 2026';
+      addAuditLog(db, pay.name, 'Payroll & Tax', 'PAYSLIP_VERIFIED', `Updated verified payslip baseline for ${emp.name} to ${fmtINR(val)}`);
+      saveDB(db);
+      showToast(`Verified payslip baseline updated for ${emp.name}.`, 'success');
+      render();
+    }
+
+    /*************************************************************************
+     * 12. ROLE 5: SYSTEM ADMIN MODULE (NO TOP NOTIFICATION BELL!)
+     *************************************************************************/
+    function renderAdminModule(db, user, tab) {
+      if (tab === 'dashboard') {
+        const counts = { Employee: 0, HR: 0, 'C&B': 0, 'Payroll & Tax': 0, Admin: 0 };
+        db.users.forEach(u => counts[u.role] = (counts[u.role] || 0) + 1);
+        return `
+          <div class="space-y-6">
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Total Portal Accounts</div><div class="font-display font-extrabold text-2xl text-tata-deep mt-1">${db.users.length}</div></div>
+              <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">SEBI PIT Window</div><div class="font-display font-extrabold text-2xl ${db.meta.pitTradingWindow==='OPEN'?'text-emerald-700':'text-rose-700'} mt-1">${db.meta.pitTradingWindow}</div></div>
+              <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Tata MF Catalog As-Of</div><div class="font-display font-extrabold text-2xl text-tata-navy mt-1">${db.meta.mfAsOfDate}</div></div>
+              <div class="bg-white rounded-2xl p-5 border border-slate-200"><div class="text-xs text-slate-500">Immutable Audit Logs</div><div class="font-display font-extrabold text-2xl text-tata-cobalt mt-1">${db.auditLogs.length}</div></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-6">
+              <h3 class="font-display font-bold text-base text-tata-deep mb-3">Role Distribution (Least-Privilege Governance)</h3>
+              <div class="grid sm:grid-cols-5 gap-3 text-center text-xs">
+                ${Object.entries(counts).map(([r, c]) => `<div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-slate-500">${r}</div><div class="font-display font-bold text-xl text-tata-deep mt-1">${c}</div></div>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'accounts') {
+        return `
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6">
+              <h2 class="font-display font-bold text-base text-tata-deep mb-3">Provision Privileged Account (HR / C&amp;B / Payroll &amp; Tax)</h2>
+              <form onsubmit="handleAdminCreateAccount(event)" class="grid sm:grid-cols-4 gap-3 text-sm">
+                <input id="adm-name" required placeholder="Full Name" class="px-3 py-2 rounded-xl border border-slate-300" />
+                <input id="adm-email" type="email" required placeholder="email@tatacapital.com" class="px-3 py-2 rounded-xl border border-slate-300" />
+                <select id="adm-role" class="px-3 py-2 rounded-xl border border-slate-300"><option>HR</option><option>C&B</option><option>Payroll & Tax</option></select>
+                <button type="submit" class="py-2 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold">Create Account</button>
+              </form>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-6">
+              <h3 class="font-display font-bold text-base text-tata-deep mb-4">All Accounts &amp; Emergency Lock Control</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead><tr class="text-left text-xs text-slate-500 border-b"><th class="pb-2">User</th><th class="pb-2">Role</th><th class="pb-2">Status</th><th class="pb-2 text-right">Action</th></tr></thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${db.users.map(u => `
+                      <tr>
+                        <td class="py-3"><div class="font-semibold text-tata-deep">${u.name}</div><div class="text-xs text-slate-500">${u.email}</div></td>
+                        <td class="py-3 text-xs font-semibold">${u.role}</td>
+                        <td class="py-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${u.status==='ACTIVE'?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}">${u.status}</span></td>
+                        <td class="py-3 text-right">
+                          ${u.role !== 'Admin' ? `<button onclick="handleAdminToggleLock('${u.id}')" class="px-3 py-1 rounded-lg text-xs font-semibold ${u.status==='LOCKED'?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}">${u.status==='LOCKED'?'Unlock':'Emergency Lock'}</button>` : '<span class="text-xs text-slate-400">Protected</span>'}
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'config') {
+        return `
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 class="font-display font-bold text-base text-tata-deep">SEBI PIT Trading Window Control (NSE: TATACAP)</h2>
+                <p class="text-xs text-slate-500">Reflects live on all Employee ESOP banners immediately.</p>
+              </div>
+              <button onclick="handleAdminTogglePIT()" class="px-5 py-2.5 rounded-xl font-semibold text-sm text-white ${db.meta.pitTradingWindow==='OPEN'?'bg-rose-700 hover:bg-rose-800':'bg-emerald-700 hover:bg-emerald-800'}">
+                Switch Window to ${db.meta.pitTradingWindow==='OPEN'?'CLOSED':'OPEN'}
+              </button>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 class="font-display font-bold text-base text-tata-deep">Prototype Demo Database Reset</h3>
+                <p class="text-xs text-slate-500">Restores all seeded Tata Capital accounts, grants, approvals, and notifications. (Note: Bulk salary/goal export is permanently disabled for Admin).</p>
+              </div>
+              <button onclick="resetDemoData()" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold">Reset Demo JSON Data</button>
+            </div>
+          </div>
+        `;
+      }
+
+      if (tab === 'notifications') {
+        return renderNotificationComposer(['Employee', 'HR', 'C&B', 'Payroll & Tax'], 'Broadcast Role-Targeted Announcement');
+      }
+
+      if (tab === 'audit') {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="font-display font-bold text-base text-tata-deep">Immutable Audit Logs</h2>
+                <p class="text-xs text-slate-500">Tracks all logins, password resets, Maker-Checker transitions, and broadcasts.</p>
+              </div>
+              <button onclick="exportAuditLogsJSON()" class="px-4 py-2 rounded-xl bg-tata-navy text-white text-xs font-semibold">Export Audit JSON</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead><tr class="text-left text-slate-500 border-b"><th class="pb-2">Timestamp</th><th class="pb-2">Actor</th><th class="pb-2">Action</th><th class="pb-2">Details</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${db.auditLogs.map(l => `
+                    <tr>
+                      <td class="py-2.5 whitespace-nowrap text-slate-500">${l.timestamp}</td>
+                      <td class="py-2.5 font-semibold text-tata-deep">${l.actor} <span class="text-slate-400">(${l.role})</span></td>
+                      <td class="py-2.5"><span class="px-2 py-0.5 rounded bg-slate-100 font-mono font-semibold">${l.action}</span></td>
+                      <td class="py-2.5 text-slate-600">${l.details}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+      return '';
+    }
+
+    function handleAdminCreateAccount(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const adm = getSessionUser(db);
+      const name = document.getElementById('adm-name').value.trim();
+      const email = document.getElementById('adm-email').value.trim().toLowerCase();
+      const role = document.getElementById('adm-role').value;
+      if (db.users.some(u => u.email.toLowerCase() === email)) { showToast('Email already exists.', 'error'); return; }
+      db.users.push({ id: role.slice(0,3).toUpperCase() + '-' + Math.floor(1000+Math.random()*8999), name, email, password: 'Tata@123', role, isFirstLogin: true, status: 'ACTIVE', businessUnit: 'Tata Capital Limited', department: role, grade: role + ' Officer', residency: 'Resident Individual', doj: new Date().toISOString().slice(0,10) });
+      addAuditLog(db, adm.name, 'Admin', 'ACCOUNT_CREATED', `Created ${role} account for ${email}`);
+      saveDB(db);
+      showToast(`Created ${role} account (${email} / Tata@123).`, 'success');
+      render();
+    }
+
+    function handleAdminToggleLock(userId) {
+      const db = loadDB();
+      const adm = getSessionUser(db);
+      const target = db.users.find(u => u.id === userId);
+      if (!target) return;
+      target.status = target.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
+      addAuditLog(db, adm.name, 'Admin', 'ACCOUNT_STATUS_TOGGLE', `Set ${target.email} status to ${target.status}`);
+      saveDB(db);
+      showToast(`${target.name} is now ${target.status}.`, 'info');
+      render();
+    }
+
+    function handleAdminTogglePIT() {
+      const db = loadDB();
+      const adm = getSessionUser(db);
+      db.meta.pitTradingWindow = db.meta.pitTradingWindow === 'OPEN' ? 'CLOSED' : 'OPEN';
+      addAuditLog(db, adm.name, 'Admin', 'PIT_WINDOW_TOGGLED', `Changed TATACAP PIT Trading Window to ${db.meta.pitTradingWindow}`);
+      saveDB(db);
+      showToast(`SEBI PIT Trading Window is now ${db.meta.pitTradingWindow}.`, 'success');
+      render();
+    }
+
+    function exportAuditLogsJSON() {
+      const db = loadDB();
+      const blob = new Blob([JSON.stringify(db.auditLogs, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'emplan_tata_audit_logs.json'; a.click();
+      URL.revokeObjectURL(url);
+      showToast('Audit logs exported (zero personal salary/goal data included).', 'success');
+    }
+
+    /*************************************************************************
+     * 13. SHARED NOTIFICATION COMPOSER & ROLE TICKET DESK
+     *************************************************************************/
+    function renderNotificationComposer(allowedRoles, heading) {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 max-w-2xl shadow-xs">
+          <h2 class="font-display font-bold text-base text-tata-deep mb-1">${heading}</h2>
+          <p class="text-xs text-slate-500 mb-4">Dispatches live to the top Notification Bell of selected roles.</p>
+          <form onsubmit="handleSendNotification(event)" class="space-y-4 text-sm">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Target Roles</label>
+              <div class="flex flex-wrap gap-3">
+                ${allowedRoles.map(r => `
+                  <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold cursor-pointer">
+                    <input type="checkbox" name="notif-role" value="${r}" checked class="rounded text-tata-navy" /> ${r}
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Announcement Title</label><input id="ntf-title" required placeholder="e.g., Q4 Corporate NPS Election Window Open" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Message</label><textarea id="ntf-msg" rows="3" required placeholder="Enter announcement details..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea></div>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-tata-navy hover:bg-tata-deep text-white font-semibold">Broadcast Notification</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function handleSendNotification(e) {
+      e.preventDefault();
+      const targets = Array.from(document.querySelectorAll('input[name="notif-role"]:checked')).map(el => el.value);
+      if (targets.length === 0) { showToast('Select at least one target role.', 'warning'); return; }
+      const db = loadDB();
+      const sender = getSessionUser(db);
+      const title = document.getElementById('ntf-title').value.trim();
+      const message = document.getElementById('ntf-msg').value.trim();
+
+      db.notifications.unshift({
+        id: 'NTF-' + Date.now(),
+        title, message,
+        sender: `${sender.name} (${sender.role})`,
+        targetRoles: targets,
+        timestamp: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' IST',
+        readBy: []
+      });
+      addAuditLog(db, sender.name, sender.role, 'NOTIFICATION_BROADCAST', `Sent "${title}" to [${targets.join(', ')}]`);
+      saveDB(db);
+      showToast(`Notification broadcasted to: ${targets.join(', ')}`, 'success');
+      e.target.reset();
+      render();
+    }
+
+    function renderRoleTicketDesk(db, category) {
+      const list = db.tickets.filter(t => t.category === category);
+      return `
+        <div class="space-y-4">
+          <h2 class="font-display font-bold text-base text-tata-deep">${category} Query Resolution Desk (${list.length})</h2>
+          ${list.length === 0 ? `<div class="bg-white rounded-2xl p-8 border border-slate-200 text-center text-sm text-slate-500">No queries routed to ${category}.</div>` : list.map(t => `
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-tata-navy">${t.id} • From ${t.employeeName}</span>
+                <span class="px-2 py-0.5 rounded-full font-bold ${t.status==='RESOLVED'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800'}">${t.status}</span>
+              </div>
+              <div class="font-semibold text-sm text-tata-deep">${t.subject}</div>
+              <p class="text-xs text-slate-600">${t.message}</p>
+              ${t.status === 'OPEN' ? `
+                <div class="flex gap-2 pt-2">
+                  <input id="reply-${t.id}" placeholder="Type resolution response..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  <button onclick="handleResolveTicket('${t.id}')" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">Resolve</button>
+                </div>
+              ` : `<div class="p-2.5 rounded-xl bg-emerald-50 text-xs text-emerald-900"><strong>Resolved:</strong> ${t.reply}</div>`}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function handleResolveTicket(ticketId) {
+      const reply = document.getElementById('reply-' + ticketId).value.trim();
+      if (!reply) { showToast('Please enter a resolution response.', 'warning'); return; }
+      const db = loadDB();
+      const user = getSessionUser(db);
+      const t = db.tickets.find(x => x.id === ticketId);
+      if (!t) return;
+      t.status = 'RESOLVED';
+      t.reply = reply;
+      addAuditLog(db, user.name, user.role, 'TICKET_RESOLVED', `Resolved ${t.id} for ${t.employeeName}`);
+      saveDB(db);
+      showToast(`Ticket ${t.id} resolved.`, 'success');
+      render();
+    }
+
+    /*************************************************************************
+     * 14. MAIN RENDER LOOP & INITIALIZATION
+     *************************************************************************/
+    function render() {
+      const root = document.getElementById('app');
+      if (appState.view === 'landing') root.innerHTML = renderLandingPage();
+      else if (appState.view === 'login') root.innerHTML = renderLoginView();
+      else if (appState.view === 'first-login') root.innerHTML = renderFirstLoginView();
+      else if (appState.view === 'forgot-password') root.innerHTML = renderForgotPasswordView();
+      else if (appState.view === 'workspace') root.innerHTML = renderWorkspace();
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      const db = loadDB();
+      const existing = getSessionUser(db);
+      if (existing && existing.status === 'ACTIVE' && !existing.isFirstLogin) {
+        appState.view = 'workspace';
+      }
+      render();
+    });
+  </script>
+</body>
+</html>
